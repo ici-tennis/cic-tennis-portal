@@ -58,7 +58,7 @@
       trialLead: 'Leave your details and we will plan your trial lesson with you.',
       soon: 'Lesson packages coming soon.',
       pickLead: 'Choose your club to see its lesson packages.', back: 'Other club',
-      openAsk: 'Not a member of a club yet?', openCta: 'Click here', openTitle: 'Without membership',
+      openAsk: 'Interested in tennis lessons, but not a member of a tennis club yet?', openCta: 'Click here', openTitle: 'Without membership',
       openLead: 'Lesson packages you can follow at one of our clubs without being a member.',
       openSoon: 'These lesson packages are coming soon.', back2: 'Back to clubs',
       count: function (n) { return n ? n + (n === 1 ? ' lesson package' : ' lesson packages') : 'Coming soon'; }
@@ -80,7 +80,7 @@
       trialLead: 'Laat je gegevens achter, dan plannen we samen je proefles in.',
       soon: 'Lespakketten volgen binnenkort.',
       pickLead: 'Kies je vereniging om de lespakketten te zien.', back: 'Andere vereniging',
-      openAsk: 'Nog geen lid van een vereniging?', openCta: 'Klik dan hier', openTitle: 'Zonder lidmaatschap',
+      openAsk: 'Heb je wel interesse in tennisles, maar ben je nog geen lid van een tennisvereniging?', openCta: 'Klik dan hier', openTitle: 'Zonder lidmaatschap',
       openLead: 'Lespakketten die je bij een van onze verenigingen kunt volgen zonder lid te zijn.',
       openSoon: 'Deze lespakketten volgen binnenkort.', back2: 'Terug naar verenigingen',
       count: function (n) { return n ? n + (n === 1 ? ' lespakket' : ' lespakketten') : 'Binnenkort'; }
@@ -122,7 +122,7 @@
     '.pick .loc{font-size:13px;color:var(--dim)}',
     '.pick .cnt{margin-top:auto;padding-top:10px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}',
     '.open{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 24px;margin-top:clamp(16px,2vw,24px);padding:20px 22px;border:1px dashed var(--line)}',
-    '.open p{margin:0;font-family:"Bodoni Moda",Georgia,"Times New Roman",serif;font-weight:700;font-size:18px;color:var(--text)}',
+    '.open p{margin:0;flex:1 1 280px;max-width:34em;font-family:"Bodoni Moda",Georgia,"Times New Roman",serif;font-weight:700;font-size:18px;color:var(--text)}',
     '.open .btn{margin-top:0}',
     '.back{display:inline-flex;align-items:center;gap:8px;margin:0 0 18px;padding:6px 0;background:none;border:0;cursor:pointer;color:var(--gold);font:600 12px/1 Jost,"Century Gothic",system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase}',
     '.back:hover{text-decoration:underline;text-underline-offset:4px}',
