@@ -208,6 +208,8 @@ export const en = {
     clubDeleted: 'Club deleted',
     daytimeRate: 'Daytime rate (€)',
     eveningRate: 'Evening rate (€)',
+    websiteOrder: 'Order on website',
+    websiteOrderHint: 'Lower numbers appear first on the website',
     financialOverview: 'Financial overview',
     detailedReport: 'Detailed financial report for',
     reportExported: 'Report exported for',

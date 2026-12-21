@@ -17,7 +17,8 @@
  *   data-title="..."          override the heading, "" hides it
  *   data-group="club"         packages: one heading per club with its packages below it;
  *                             a club without packages shows "packages coming soon"
- *   data-club-order="A|B|C"   with data-group: club order, each part matched case-insensitively
+ *                             Clubs come in the order set in the portal (Clubs → Volgorde op website).
+ *   data-club-order="A|B|C"   optional override of that order, each part matched case-insensitively
  *                             against the club name (unmatched clubs follow in portal order)
  *
  * The language follows <html lang="nl|en"> and updates when the site switches language.
