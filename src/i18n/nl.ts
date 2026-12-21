@@ -300,6 +300,8 @@ export const nl = {
     recurring: 'Herhalend',
     vipRequired: 'VIP vereist',
     vipUpgrade: 'VIP upgrade',
+    noMembership: 'Geen lidmaatschap nodig',
+    noMembershipHint: 'Ook te volgen zonder lid te zijn van de vereniging. Op de website te vinden via "Nog geen lid van een vereniging?"',
     deleteConfirm: 'Weet je zeker dat je dit pakket wilt verwijderen?',
     days: 'dagen',
     minutes: 'minuten',

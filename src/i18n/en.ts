@@ -300,6 +300,8 @@ export const en = {
     recurring: 'Recurring',
     vipRequired: 'VIP Required',
     vipUpgrade: 'VIP Upgrade',
+    noMembership: 'No membership needed',
+    noMembershipHint: 'Open to players who are not a member of the club. Shown on the website under "Not a member of a club yet?"',
     deleteConfirm: 'Are you sure you want to delete this package?',
     days: 'days',
     minutes: 'minutes',

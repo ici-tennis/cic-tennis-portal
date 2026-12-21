@@ -18,7 +18,9 @@
  *   data-group="club"         packages: one heading per club with its packages below it;
  *                             a club without packages shows "packages coming soon"
  *                             Clubs come in the order set in the portal (Clubs → Volgorde op website).
- *   data-group="pick"         packages: the visitor first picks a club, then sees only that club's packages
+ *   data-group="pick"         packages: the visitor first picks a club, then sees only that club's packages;
+ *                             below the clubs, "Not a member of a club yet?" shows the packages marked
+ *                             "no membership needed" in the portal
  *   data-follow="club"        events: show only events of the club picked in a data-group="pick" widget
  *                             on the same page (plus events without a club); all events until one is picked
  *   data-club-order="A|B|C"   optional override of that order, each part matched case-insensitively
@@ -56,6 +58,9 @@
       trialLead: 'Leave your details and we will plan your trial lesson with you.',
       soon: 'Lesson packages coming soon.',
       pickLead: 'Choose your club to see its lesson packages.', back: 'Other club',
+      openAsk: 'Not a member of a club yet?', openCta: 'Click here', openTitle: 'Without membership',
+      openLead: 'Lesson packages you can follow at one of our clubs without being a member.',
+      openSoon: 'These lesson packages are coming soon.', back2: 'Back to clubs',
       count: function (n) { return n ? n + (n === 1 ? ' lesson package' : ' lesson packages') : 'Coming soon'; }
     },
     nl: {
@@ -75,6 +80,9 @@
       trialLead: 'Laat je gegevens achter, dan plannen we samen je proefles in.',
       soon: 'Lespakketten volgen binnenkort.',
       pickLead: 'Kies je vereniging om de lespakketten te zien.', back: 'Andere vereniging',
+      openAsk: 'Nog geen lid van een vereniging?', openCta: 'Klik dan hier', openTitle: 'Zonder lidmaatschap',
+      openLead: 'Lespakketten die je bij een van onze verenigingen kunt volgen zonder lid te zijn.',
+      openSoon: 'Deze lespakketten volgen binnenkort.', back2: 'Terug naar verenigingen',
       count: function (n) { return n ? n + (n === 1 ? ' lespakket' : ' lespakketten') : 'Binnenkort'; }
     }
   };
@@ -113,6 +121,9 @@
     '.pick b{font-family:"Bodoni Moda",Georgia,"Times New Roman",serif;font-size:19px;line-height:1.25}',
     '.pick .loc{font-size:13px;color:var(--dim)}',
     '.pick .cnt{margin-top:auto;padding-top:10px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}',
+    '.open{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 24px;margin-top:clamp(16px,2vw,24px);padding:20px 22px;border:1px dashed var(--line)}',
+    '.open p{margin:0;font-family:"Bodoni Moda",Georgia,"Times New Roman",serif;font-weight:700;font-size:18px;color:var(--text)}',
+    '.open .btn{margin-top:0}',
     '.back{display:inline-flex;align-items:center;gap:8px;margin:0 0 18px;padding:6px 0;background:none;border:0;cursor:pointer;color:var(--gold);font:600 12px/1 Jost,"Century Gothic",system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase}',
     '.back:hover{text-decoration:underline;text-underline-offset:4px}',
     '@media (prefers-reduced-motion:reduce){.pick:hover{transform:none}}',
@@ -158,6 +169,7 @@
 
   // The club picked in a data-group="pick" widget, shared with data-follow="club" widgets on the page.
   var CLUB_KEY = 'cic-club:' + location.pathname + location.search;
+  var OPEN = 'open';   // the "no membership needed" view instead of a club
   function pickedClub() { try { return sessionStorage.getItem(CLUB_KEY); } catch (e) { return null; } }
   function setPickedClub(id) {
     try { id ? sessionStorage.setItem(CLUB_KEY, id) : sessionStorage.removeItem(CLUB_KEY); } catch (e) {}
@@ -222,10 +234,14 @@
     if (!this.data) return b.appendChild(h('p', { class: 'note', 'aria-busy': 'true', text: '…' }));
     var lim = parseInt(this.host.getAttribute('data-limit') || '0', 10);
     var club = this.following() ? pickedClub() : null;
+    if (club === OPEN) club = null;
     var all = club ? this.data.filter(function (e) { return !e.club_id || e.club_id === club; }) : this.data;
+    // "No membership needed" packages are only shown behind the "Not a member yet?" button, never with a club.
+    var openPkgs = this.kind === 'packages' ? this.data.filter(function (p) { return p.no_membership; }) : [];
+    if (this.kind === 'packages') all = all.filter(function (p) { return !p.no_membership; });
     var items = lim > 0 ? all.slice(0, lim) : all;
     if (this.kind === 'packages' && this.grouped() && this.clubs) return this.renderByClub(b, items, t, l);
-    if (this.kind === 'packages' && this.picking() && this.clubs) return this.renderPick(b, items, t, l);
+    if (this.kind === 'packages' && this.picking() && this.clubs) return this.renderPick(b, items, t, l, openPkgs);
     if (!items.length) return b.appendChild(h('p', { class: 'note', text: this.kind === 'packages' ? t.emptyPackages : club ? t.emptyClubEvents : t.emptyEvents }));
     var grid = h('div', { class: 'grid' });
     items.forEach(function (it) { grid.appendChild(self.kind === 'packages' ? self.packageCard(it, t, l) : self.eventCard(it, t, l)); });
@@ -233,7 +249,7 @@
   };
   // Step 1: the visitor picks a club. Step 2: only that club's packages, with a way back.
   // The choice is kept for the browser tab, so going back to the page keeps it.
-  Widget.prototype.renderPick = function (b, items, t, l) {
+  Widget.prototype.renderPick = function (b, items, t, l, openPkgs) {
     var self = this;
     var clubs = this.orderedClubs();
     var byId = function (id) { return clubs.filter(function (c) { return c.id === id; })[0]; };
@@ -245,6 +261,7 @@
       setPickedClub(id);
       var f = self.body.querySelector(id ? '.back' : '.pick'); if (f) f.focus();
     };
+    if (this.picked === OPEN) return this.renderOpen(b, openPkgs, t, l, choose);
     if (!club) {
       b.appendChild(h('p', { class: 'lead', text: t.pickLead }));
       b.appendChild(h('div', { class: 'picks' }, clubs.map(function (c) {
@@ -255,6 +272,10 @@
           h('span', { class: 'cnt', text: t.count(n) })
         ]);
       })));
+      b.appendChild(h('div', { class: 'open' }, [
+        h('p', { text: t.openAsk }),
+        h('button', { class: 'btn', type: 'button', onclick: function () { choose(OPEN); } }, [t.openCta])
+      ]));
       return;
     }
     var own = items.filter(function (p) { return p.club_id === club.id; });
@@ -268,6 +289,22 @@
       own.forEach(function (p) { grid.appendChild(self.packageCard(p, t, l, true)); });
       sec.appendChild(grid);
     } else sec.appendChild(h('p', { class: 'note', text: t.soon }));
+    b.appendChild(sec);
+  };
+  // Packages marked "no membership needed" in the portal, from every club.
+  Widget.prototype.renderOpen = function (b, items, t, l, choose) {
+    var self = this;
+    var open = items;
+    var sec = h('section', { class: 'club' }, [
+      h('button', { class: 'back', type: 'button', onclick: function () { choose(null); } }, ['\u2190 ' + t.back2]),
+      h('h3', { class: 'club-h', text: t.openTitle }),
+      h('p', { class: 'club-loc', text: t.openLead })
+    ]);
+    if (open.length) {
+      var grid = h('div', { class: 'grid' });
+      open.forEach(function (p) { grid.appendChild(self.packageCard(p, t, l)); });
+      sec.appendChild(grid);
+    } else sec.appendChild(h('p', { class: 'note', text: t.openSoon }));
     b.appendChild(sec);
   };
   // One section per club, in data-club-order; the club's packages below its name, or "coming soon".
