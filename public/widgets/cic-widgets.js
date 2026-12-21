@@ -42,7 +42,7 @@
 
   var T = {
     en: {
-      packages: 'Lesson packages \u2013 juniors and adults', events: 'Experiences & events', trial: 'Book a trial',
+      packages: 'Lesson packages', events: 'Experiences & events', trial: 'Book a trial',
       lessons: function (n) { return n + (n === 1 ? ' lesson' : ' lessons'); },
       unlimited: 'Unlimited lessons', valid: function (d) { return 'valid ' + d + ' days'; },
       min: 'min', perMonth: '/ month', free: 'Free', request: 'Request', signup: 'Sign up', full: 'Full',
@@ -57,14 +57,14 @@
       invalid: 'Please enter your name and a valid email address.', failed: 'Sending failed. Please try again.',
       trialLead: 'Leave your details and we will plan your trial lesson with you.',
       soon: 'Lesson packages coming soon.',
-      pickLead: 'Choose your club to see its lesson packages.', back: 'Other club',
+      pickLead: 'Choose your club to see its lesson packages for juniors and adults.', back: 'Other club',
       openAsk: 'Not a member of a club yet?', openCta: 'Click here', openTitle: 'Without membership',
       openLead: 'Lesson packages you can follow at one of our clubs without being a member.',
       openSoon: 'These lesson packages are coming soon.', back2: 'Back to clubs',
       count: function (n) { return n ? n + (n === 1 ? ' lesson package' : ' lesson packages') : 'Coming soon'; }
     },
     nl: {
-      packages: 'Lespakketten \u2013 jeugd en volwassenen', events: 'Experiences & events', trial: 'Boek een proefles',
+      packages: 'Lespakketten', events: 'Experiences & events', trial: 'Boek een proefles',
       lessons: function (n) { return n + (n === 1 ? ' les' : ' lessen'); },
       unlimited: 'Onbeperkt lessen', valid: function (d) { return d + ' dagen geldig'; },
       min: 'min', perMonth: '/ maand', free: 'Gratis', request: 'Aanvragen', signup: 'Aanmelden', full: 'Vol',
@@ -79,7 +79,7 @@
       invalid: 'Vul je naam en een geldig e-mailadres in.', failed: 'Versturen mislukt. Probeer het opnieuw.',
       trialLead: 'Laat je gegevens achter, dan plannen we samen je proefles in.',
       soon: 'Lespakketten volgen binnenkort.',
-      pickLead: 'Kies je vereniging om de lespakketten te zien.', back: 'Andere vereniging',
+      pickLead: 'Kies je vereniging om de lespakketten voor jeugd en volwassenen te zien.', back: 'Andere vereniging',
       openAsk: 'Nog geen lid van een vereniging?', openCta: 'Klik dan hier', openTitle: 'Zonder lidmaatschap',
       openLead: 'Lespakketten die je bij een van onze verenigingen kunt volgen zonder lid te zijn.',
       openSoon: 'Deze lespakketten volgen binnenkort.', back2: 'Terug naar verenigingen',
