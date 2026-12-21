@@ -19,6 +19,8 @@
  *                             a club without packages shows "packages coming soon"
  *                             Clubs come in the order set in the portal (Clubs → Volgorde op website).
  *   data-group="pick"         packages: the visitor first picks a club, then sees only that club's packages
+ *   data-follow="club"        events: show only events of the club picked in a data-group="pick" widget
+ *                             on the same page (plus events without a club); all events until one is picked
  *   data-club-order="A|B|C"   optional override of that order, each part matched case-insensitively
  *                             against the club name (unmatched clubs follow in portal order)
  *
@@ -44,6 +46,7 @@
       min: 'min', perMonth: '/ month', free: 'Free', request: 'Request', signup: 'Sign up', full: 'Full',
       spots: function (n) { return n + (n === 1 ? ' spot left' : ' spots left'); }, junior: 'Juniors',
       emptyPackages: 'No lesson packages available right now.', emptyEvents: 'No upcoming events right now.',
+      emptyClubEvents: 'No upcoming events at this club right now.',
       loadError: 'This could not be loaded. Please try again later.',
       formTitle: function (what) { return what ? 'Request: ' + what : 'Book a trial lesson'; },
       name: 'Full name', email: 'Email', phone: 'Phone (optional)', message: 'Message (optional)', club: 'Location',
@@ -62,6 +65,7 @@
       min: 'min', perMonth: '/ maand', free: 'Gratis', request: 'Aanvragen', signup: 'Aanmelden', full: 'Vol',
       spots: function (n) { return 'Nog ' + n + (n === 1 ? ' plek' : ' plekken'); }, junior: 'Jeugd',
       emptyPackages: 'Er zijn nu geen lespakketten beschikbaar.', emptyEvents: 'Er zijn nu geen aankomende events.',
+      emptyClubEvents: 'Er zijn nu geen aankomende events bij deze vereniging.',
       loadError: 'Dit kon niet worden geladen. Probeer het later opnieuw.',
       formTitle: function (what) { return what ? 'Aanvraag: ' + what : 'Proefles aanvragen'; },
       name: 'Volledige naam', email: 'E-mail', phone: 'Telefoon (optioneel)', message: 'Bericht (optioneel)', club: 'Locatie',
@@ -152,6 +156,14 @@
     });
   }
 
+  // The club picked in a data-group="pick" widget, shared with data-follow="club" widgets on the page.
+  var CLUB_KEY = 'cic-club:' + location.pathname + location.search;
+  function pickedClub() { try { return sessionStorage.getItem(CLUB_KEY); } catch (e) { return null; } }
+  function setPickedClub(id) {
+    try { id ? sessionStorage.setItem(CLUB_KEY, id) : sessionStorage.removeItem(CLUB_KEY); } catch (e) {}
+    widgets.forEach(function (w) { if (w.following() && !w.body.querySelector('.dlg')) w.render(); });
+  }
+
   function Widget(host) {
     this.host = host;
     this.kind = host.getAttribute('data-cic-widget');
@@ -182,6 +194,7 @@
     Promise.all(jobs).then(function () { self.render(); }, function () { self.error = true; self.render(); });
   };
   Widget.prototype.grouped = function () { return this.host.getAttribute('data-group') === 'club'; };
+  Widget.prototype.following = function () { return this.kind === 'events' && this.host.getAttribute('data-follow') === 'club'; };
   Widget.prototype.picking = function () { return this.host.getAttribute('data-group') === 'pick'; };
   // Clubs in portal order, or in data-club-order when given.
   Widget.prototype.orderedClubs = function () {
@@ -208,10 +221,12 @@
     if (this.error) return b.appendChild(h('p', { class: 'note err', role: 'alert', text: t.loadError }));
     if (!this.data) return b.appendChild(h('p', { class: 'note', 'aria-busy': 'true', text: '…' }));
     var lim = parseInt(this.host.getAttribute('data-limit') || '0', 10);
-    var items = lim > 0 ? this.data.slice(0, lim) : this.data;
+    var club = this.following() ? pickedClub() : null;
+    var all = club ? this.data.filter(function (e) { return !e.club_id || e.club_id === club; }) : this.data;
+    var items = lim > 0 ? all.slice(0, lim) : all;
     if (this.kind === 'packages' && this.grouped() && this.clubs) return this.renderByClub(b, items, t, l);
     if (this.kind === 'packages' && this.picking() && this.clubs) return this.renderPick(b, items, t, l);
-    if (!items.length) return b.appendChild(h('p', { class: 'note', text: this.kind === 'packages' ? t.emptyPackages : t.emptyEvents }));
+    if (!items.length) return b.appendChild(h('p', { class: 'note', text: this.kind === 'packages' ? t.emptyPackages : club ? t.emptyClubEvents : t.emptyEvents }));
     var grid = h('div', { class: 'grid' });
     items.forEach(function (it) { grid.appendChild(self.kind === 'packages' ? self.packageCard(it, t, l) : self.eventCard(it, t, l)); });
     b.appendChild(grid);
@@ -219,15 +234,15 @@
   // Step 1: the visitor picks a club. Step 2: only that club's packages, with a way back.
   // The choice is kept for the browser tab, so going back to the page keeps it.
   Widget.prototype.renderPick = function (b, items, t, l) {
-    var self = this, key = 'cic-club:' + location.pathname + location.search;
+    var self = this;
     var clubs = this.orderedClubs();
     var byId = function (id) { return clubs.filter(function (c) { return c.id === id; })[0]; };
-    if (this.picked === undefined) { try { this.picked = sessionStorage.getItem(key); } catch (e) { this.picked = null; } }
+    if (this.picked === undefined) this.picked = pickedClub();
     var club = this.picked && byId(this.picked);
     var choose = function (id) {
       self.picked = id;
-      try { id ? sessionStorage.setItem(key, id) : sessionStorage.removeItem(key); } catch (e) {}
       self.render();
+      setPickedClub(id);
       var f = self.body.querySelector(id ? '.back' : '.pick'); if (f) f.focus();
     };
     if (!club) {
