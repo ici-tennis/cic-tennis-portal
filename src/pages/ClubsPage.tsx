@@ -244,13 +244,13 @@ export default function ClubsPage() {
             <div className="border-t border-[var(--color-border)] pt-4">
               <h4 className="font-semibold mb-3">{t('clubs.financialOverview')}</h4>
               <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-                <div className="p-3 rounded-lg bg-green-50 dark:bg-green-900/20"><p className="text-xs text-[var(--color-text-tertiary)]">{t('clubs.income')}</p><p className="font-semibold text-green-600">{formatCurrency(selectedClub.financials.total_income)}</p></div>
+                <div className="p-3 rounded-lg bg-primary-50 dark:bg-primary-900/20"><p className="text-xs text-[var(--color-text-tertiary)]">{t('clubs.income')}</p><p className="font-semibold text-primary-600">{formatCurrency(selectedClub.financials.total_income)}</p></div>
                 <div className="p-3 rounded-lg bg-red-50 dark:bg-red-900/20"><p className="text-xs text-[var(--color-text-tertiary)]">{t('clubs.expenses')}</p><p className="font-semibold text-red-600">{formatCurrency(selectedClub.financials.total_expenses)}</p></div>
                 <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-900/20"><p className="text-xs text-[var(--color-text-tertiary)]">{t('clubs.courtRental')}</p><p className="font-semibold text-blue-600">{formatCurrency(selectedClub.financials.court_rental)}</p></div>
                 <div className="p-3 rounded-lg bg-yellow-50 dark:bg-yellow-900/20"><p className="text-xs text-[var(--color-text-tertiary)]">{t('clubs.vat')}</p><p className="font-semibold text-yellow-600">{formatCurrency(selectedClub.financials.vat)}</p></div>
-                <div className={`p-3 rounded-lg ${selectedClub.financials.profitable ? 'bg-green-50 dark:bg-green-900/20' : 'bg-red-50 dark:bg-red-900/20'}`}>
+                <div className={`p-3 rounded-lg ${selectedClub.financials.profitable ? 'bg-primary-50 dark:bg-primary-900/20' : 'bg-red-50 dark:bg-red-900/20'}`}>
                   <p className="text-xs text-[var(--color-text-tertiary)]">{t('clubs.netProfit')}</p>
-                  <p className={`font-semibold ${selectedClub.financials.profitable ? 'text-green-600' : 'text-red-600'}`}>{formatCurrency(selectedClub.financials.net_profit)}</p>
+                  <p className={`font-semibold ${selectedClub.financials.profitable ? 'text-primary-600' : 'text-red-600'}`}>{formatCurrency(selectedClub.financials.net_profit)}</p>
                 </div>
               </div>
             </div>
@@ -327,9 +327,9 @@ export default function ClubsPage() {
               <BarChart3 className="w-12 h-12 mx-auto text-[var(--color-text-tertiary)] mb-3" />
               <p className="text-sm text-[var(--color-text-secondary)]">{t('clubs.detailedReport')} {selectedClub.name}</p>
               <div className="mt-4 grid grid-cols-3 gap-4 max-w-lg mx-auto">
-                <div className="p-3 rounded-lg bg-green-50 dark:bg-green-900/20 text-center">
+                <div className="p-3 rounded-lg bg-primary-50 dark:bg-primary-900/20 text-center">
                   <p className="text-xs text-[var(--color-text-tertiary)]">{t('clubs.income')}</p>
-                  <p className="text-lg font-bold text-green-600">{formatCurrency(selectedClub.financials.total_income)}</p>
+                  <p className="text-lg font-bold text-primary-600">{formatCurrency(selectedClub.financials.total_income)}</p>
                 </div>
                 <div className="p-3 rounded-lg bg-red-50 dark:bg-red-900/20 text-center">
                   <p className="text-xs text-[var(--color-text-tertiary)]">{t('clubs.expenses')}</p>

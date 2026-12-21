@@ -149,7 +149,7 @@ export default function AuthPage() {
               </div>
             )}
             {success && (
-              <div className="mb-4 p-3 rounded-lg bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-400 text-sm">
+              <div className="mb-4 p-3 rounded-lg bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 text-primary-700 dark:text-primary-400 text-sm">
                 {success}
               </div>
             )}
@@ -199,7 +199,7 @@ export default function AuthPage() {
                       <div className="flex gap-1 mb-1">
                         {[1, 2, 3, 4].map((level) => {
                           const strength = (password.length >= 6 ? 1 : 0) + (/[A-Z]/.test(password) ? 1 : 0) + (/[0-9]/.test(password) ? 1 : 0) + (/[^A-Za-z0-9]/.test(password) ? 1 : 0)
-                          const colors = ['bg-red-500', 'bg-orange-500', 'bg-yellow-500', 'bg-green-500']
+                          const colors = ['bg-red-500', 'bg-orange-500', 'bg-yellow-500', 'bg-primary-500']
                           return <div key={level} className={`h-1 flex-1 rounded-full ${level <= strength ? colors[strength - 1] : 'bg-gray-200 dark:bg-gray-700'}`} />
                         })}
                       </div>

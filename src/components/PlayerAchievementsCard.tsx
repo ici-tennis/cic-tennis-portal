@@ -53,7 +53,7 @@ export function PlayerAchievementsCard({ playerId, title }: PlayerAchievementsCa
         </div>
         <div className="w-full h-2.5 rounded-full bg-[var(--color-surface-tertiary)] overflow-hidden">
           <div
-            className="h-2.5 rounded-full bg-gradient-to-r from-amber-500 to-emerald-500 transition-all"
+            className="h-2.5 rounded-full bg-gradient-to-r from-amber-500 to-primary-500 transition-all"
             style={{ width: `${pct}%` }}
           />
         </div>

@@ -334,7 +334,7 @@ export default function CoursesPage() {
               {appliedPromo ? (
                 <span>
                   <span className="line-through opacity-60 mr-1.5">{formatCurrency(paymentMethodDialog.price)}</span>
-                  <strong className="text-emerald-600">{formatCurrency(appliedPromo.final_price)}</strong>
+                  <strong className="text-primary-600">{formatCurrency(appliedPromo.final_price)}</strong>
                 </span>
               ) : (
                 formatCurrency(paymentMethodDialog.price)
@@ -380,7 +380,7 @@ export default function CoursesPage() {
               </Button>
             </div>
             {appliedPromo && (
-              <p className="text-xs text-emerald-600 font-medium">
+              <p className="text-xs text-primary-600 font-medium">
                 {appliedPromo.code}: -{formatCurrency(appliedPromo.discount_amount)} ({t('promo.finalPrice')}: {formatCurrency(appliedPromo.final_price)})
               </p>
             )}

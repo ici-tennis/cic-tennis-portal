@@ -97,7 +97,7 @@ export default function TrialRequestPage() {
 
           {submitted ? (
             <div className="p-8 text-center space-y-4">
-              <div className="w-14 h-14 mx-auto rounded-full bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center text-emerald-600">
+              <div className="w-14 h-14 mx-auto rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-primary-600">
                 <CheckCircle2 className="w-8 h-8" />
               </div>
               <h2 className="text-xl font-bold">{t('trials.thankYou')}, {fullName.split(' ')[0]}!</h2>

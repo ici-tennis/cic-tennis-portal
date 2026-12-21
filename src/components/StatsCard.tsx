@@ -11,7 +11,7 @@ interface StatsCardProps {
 
 const iconVariantStyles = {
   default: 'bg-[var(--color-surface-secondary)] text-[var(--color-text-secondary)]',
-  success: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400',
+  success: 'bg-primary-50 text-primary-600 dark:bg-primary-500/15 dark:text-primary-400',
   warning: 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400',
   danger: 'bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400',
   info: 'bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400',

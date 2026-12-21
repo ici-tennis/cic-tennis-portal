@@ -932,7 +932,7 @@ export default function SettingsPage() {
                   <div className="p-4 rounded-xl bg-[var(--color-surface-secondary)] border border-[var(--color-border)]">
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-xs font-medium text-[var(--color-text-secondary)] flex items-center gap-1.5">
-                        <CreditCard className="w-4 h-4 text-emerald-600" /> Betaalprovider
+                        <CreditCard className="w-4 h-4 text-primary-600" /> Betaalprovider
                       </span>
                       <Badge variant={adminSystem?.payments.live ? 'success' : 'warning'}>
                         {adminSystem?.payments.live ? 'Live' : 'Simulatie'}

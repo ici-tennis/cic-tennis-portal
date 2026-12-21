@@ -26,7 +26,7 @@ const typeIcons: Record<EventType, typeof Trophy> = {
 const typeColors: Record<EventType, string> = {
   tournament: 'bg-purple-100 text-purple-700 dark:bg-purple-900/20 dark:text-purple-400',
   masterclass: 'bg-blue-100 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400',
-  clinic: 'bg-green-100 text-green-700 dark:bg-green-900/20 dark:text-green-400',
+  clinic: 'bg-primary-100 text-primary-700 dark:bg-primary-900/20 dark:text-primary-400',
   social: 'bg-orange-100 text-orange-700 dark:bg-orange-900/20 dark:text-orange-400',
 }
 const statusVariant: Record<EventStatus, 'default' | 'success' | 'warning' | 'danger' | 'info'> = {
@@ -555,7 +555,7 @@ export default function EventsPage() {
                               }}
                               className={`w-full text-left rounded-lg p-3 text-xs border transition-colors ${
                                 m.winner_name
-                                  ? 'bg-green-50 dark:bg-green-900/10 border-green-300 dark:border-green-800'
+                                  ? 'bg-primary-50 dark:bg-primary-900/10 border-primary-300 dark:border-primary-800'
                                   : canScore
                                     ? 'bg-[var(--color-surface-secondary)] border-[var(--color-border)] hover:border-primary-500 cursor-pointer'
                                     : 'bg-[var(--color-surface-secondary)] border-[var(--color-border)] opacity-70'

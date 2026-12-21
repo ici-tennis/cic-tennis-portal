@@ -195,7 +195,7 @@ export default function LadderPage() {
                             <VIPBadge tier={p.vip_tier as any} />
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-sm text-right font-bold text-emerald-600 dark:text-emerald-400">
+                        <td className="px-4 py-3 text-sm text-right font-bold text-primary-600 dark:text-primary-400">
                           {Number(p.cic_rating).toFixed(2)}
                         </td>
                         <td className="px-4 py-3 text-sm text-right font-medium text-amber-600 dark:text-amber-400">
@@ -322,7 +322,7 @@ export default function LadderPage() {
                             {t('ladder.scoreLabel')}: {m.challenger_score} - {m.opponent_score}
                           </span>
                           {m.elo_delta !== null && m.elo_delta !== undefined && (
-                            <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                            <span className="text-primary-600 dark:text-primary-400 font-medium">
                               ±{Number(m.elo_delta).toFixed(2)} CIC Elo
                             </span>
                           )}

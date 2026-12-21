@@ -176,8 +176,8 @@ export default function BillingPage() {
             ) : myTransactions.map((tx) => (
               <div key={tx.id} className="flex items-center justify-between p-4 hover:bg-[var(--color-surface-secondary)] transition-colors">
                 <div className="flex items-center gap-3">
-                  <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${tx.type === 'income' ? 'bg-green-100 dark:bg-green-900/20' : 'bg-red-100 dark:bg-red-900/20'}`}>
-                    {tx.type === 'income' ? <ArrowDownLeft className="w-4 h-4 text-green-600" /> : <ArrowUpRight className="w-4 h-4 text-red-600" />}
+                  <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${tx.type === 'income' ? 'bg-primary-100 dark:bg-primary-900/20' : 'bg-red-100 dark:bg-red-900/20'}`}>
+                    {tx.type === 'income' ? <ArrowDownLeft className="w-4 h-4 text-primary-600" /> : <ArrowUpRight className="w-4 h-4 text-red-600" />}
                   </div>
                   <div>
                     <p className="text-sm font-medium">{tx.description}</p>
@@ -185,7 +185,7 @@ export default function BillingPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className={`text-sm font-semibold ${tx.type === 'income' ? 'text-green-600' : 'text-red-600'}`}>
+                  <span className={`text-sm font-semibold ${tx.type === 'income' ? 'text-primary-600' : 'text-red-600'}`}>
                     {tx.type === 'income' ? '+' : '-'}{formatCurrency(Math.abs(tx.amount))}
                   </span>
                   {manager && tx.category !== 'refund' && (
@@ -446,8 +446,8 @@ export default function BillingPage() {
             <div key={p.id} className="bg-[var(--color-surface)] rounded-xl border border-[var(--color-border)] p-5">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-green-100 dark:bg-green-900/20 flex items-center justify-center">
-                    <DollarSign className="w-5 h-5 text-green-600" />
+                  <div className="w-10 h-10 rounded-full bg-primary-100 dark:bg-primary-900/20 flex items-center justify-center">
+                    <DollarSign className="w-5 h-5 text-primary-600" />
                   </div>
                   <div>
                     <p className="font-semibold text-sm">{p.coach?.full_name}</p>
@@ -455,7 +455,7 @@ export default function BillingPage() {
                   </div>
                 </div>
                 <div className="text-right">
-                  <p className="text-lg font-bold text-green-600">{formatCurrency(p.amount)}</p>
+                  <p className="text-lg font-bold text-primary-600">{formatCurrency(p.amount)}</p>
                   <Badge variant={p.status === 'pending' ? 'warning' : p.status === 'approved' ? 'success' : p.status === 'paid' ? 'info' : 'danger'}>{p.status}</Badge>
                 </div>
               </div>

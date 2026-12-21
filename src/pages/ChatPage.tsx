@@ -380,15 +380,15 @@ export default function ChatPage() {
                 <div id="qr-reader" className="mx-auto max-w-xs rounded-lg overflow-hidden" />
 
                 {lastCheckin && (
-                  <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-4 text-left">
-                    <p className="text-sm font-medium text-green-700 dark:text-green-400">
+                  <div className="bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 rounded-lg p-4 text-left">
+                    <p className="text-sm font-medium text-primary-700 dark:text-primary-400">
                       {t('chat.checkinSuccess', 'Check-in succesvol!')}
                     </p>
-                    <p className="text-xs text-green-700 dark:text-green-300 mt-1">
+                    <p className="text-xs text-primary-700 dark:text-primary-300 mt-1">
                       Speler: <strong>{lastCheckin.user_name || lastCheckin.user_id || 'Onbekend'}</strong>
                     </p>
                     {lastCheckin.booking_id && (
-                      <p className="text-xs text-green-700 dark:text-green-300 mt-0.5">
+                      <p className="text-xs text-primary-700 dark:text-primary-300 mt-0.5">
                         Les: {lastCheckin.booking_date} {lastCheckin.booking_time}
                         {lastCheckin.booking_completed ? ' (afgetekend als voltooid)' : ''}
                       </p>

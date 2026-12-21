@@ -214,7 +214,7 @@ export default function CalendarPage() {
 
   const statusBg = (status: BookingStatus) => {
     switch (status) {
-      case 'confirmed': return 'bg-green-600'
+      case 'confirmed': return 'bg-primary-600'
       case 'pending': return 'bg-amber-500'
       case 'completed': return 'bg-primary-600'
       case 'cancelled': return 'bg-red-500'
@@ -854,7 +854,7 @@ export default function CalendarPage() {
 
           {aiResults && (
             <div className="space-y-2">
-              <h4 className="text-sm font-semibold flex items-center gap-2 text-green-600"><CheckCircle className="w-4 h-4" /> {t('calendar.aiPlanningResult')} ({aiResults.length})</h4>
+              <h4 className="text-sm font-semibold flex items-center gap-2 text-primary-600"><CheckCircle className="w-4 h-4" /> {t('calendar.aiPlanningResult')} ({aiResults.length})</h4>
               {aiResults.length === 0 ? (
                 <p className="text-sm text-[var(--color-text-tertiary)]">Geen conflictvrije tijdsloten gevonden binnen deze selectie.</p>
               ) : (

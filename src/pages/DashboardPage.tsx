@@ -80,7 +80,7 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       {/* Hero Section */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-primary-600 via-primary-700 to-emerald-900 rounded-2xl p-6 lg:p-8 text-white shadow-sm">
+      <div className="relative overflow-hidden bg-gradient-to-br from-primary-600 via-primary-700 to-primary-900 rounded-2xl p-6 lg:p-8 text-white shadow-sm">
         <svg viewBox="0 0 320 180" className="pointer-events-none absolute right-0 top-0 h-full w-auto text-white/[0.08]" fill="none" stroke="currentColor" strokeWidth="2">
           <rect x="20" y="10" width="280" height="160" rx="4" />
           <line x1="160" y1="10" x2="160" y2="170" />
@@ -152,14 +152,14 @@ export default function DashboardPage() {
                 onClick={() => navigate(s.to)}
                 className={`text-left p-4 rounded-xl border transition-all hover:shadow-sm ${
                   s.done
-                    ? 'border-emerald-200 dark:border-emerald-800/50 bg-emerald-50/50 dark:bg-emerald-900/10'
+                    ? 'border-primary-200 dark:border-primary-800/50 bg-primary-50/50 dark:bg-primary-900/10'
                     : 'border-[var(--color-border)] bg-[var(--color-surface-secondary)] hover:border-primary-400'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <span className="text-xs font-bold">{s.title}</span>
                   {s.done ? (
-                    <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <CheckCircle className="w-4 h-4 text-primary-600 shrink-0" />
                   ) : (
                     <ArrowRight className="w-3.5 h-3.5 text-[var(--color-text-tertiary)] shrink-0" />
                   )}
@@ -234,8 +234,8 @@ export default function DashboardPage() {
                 { step: 2, label: t('dashboard.onboarding.step2'), icon: Calendar, done: myBookings.length > 0 },
                 { step: 3, label: t('dashboard.onboarding.step3'), icon: GraduationCap, done: myBookings.some((b) => b.status === 'completed') },
               ].map((s) => (
-                <div key={s.step} className={`flex items-center gap-3 p-4 rounded-xl border ${s.done ? 'border-green-200 bg-green-50 dark:border-green-800 dark:bg-green-900/10' : 'border-[var(--color-border)]'}`}>
-                  <div className={`w-10 h-10 rounded-full flex items-center justify-center ${s.done ? 'bg-green-500 text-white' : 'bg-[var(--color-surface-tertiary)]'}`}>
+                <div key={s.step} className={`flex items-center gap-3 p-4 rounded-xl border ${s.done ? 'border-primary-200 bg-primary-50 dark:border-primary-800 dark:bg-primary-900/10' : 'border-[var(--color-border)]'}`}>
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center ${s.done ? 'bg-primary-500 text-white' : 'bg-[var(--color-surface-tertiary)]'}`}>
                     {s.done ? <CheckCircle className="w-5 h-5" /> : <s.icon className="w-5 h-5" />}
                   </div>
                   <div>
@@ -416,7 +416,7 @@ export default function DashboardPage() {
               <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
                 {[
                   { label: t('dashboard.openCalendar'), icon: Calendar, path: '/calendar', color: 'text-blue-600' },
-                  { label: t('dashboard.viewEarnings'), icon: CreditCard, path: '/billing', color: 'text-green-600' },
+                  { label: t('dashboard.viewEarnings'), icon: CreditCard, path: '/billing', color: 'text-primary-600' },
                   { label: t('dashboard.managePlayers'), icon: Users, path: '/players', color: 'text-purple-600' },
                   { label: t('dashboard.manageCoaches'), icon: GraduationCap, path: '/coaches', color: 'text-orange-600' },
                   { label: t('dashboard.viewReports'), icon: BarChart3, path: '/reports', color: 'text-pink-600' },
@@ -445,7 +445,7 @@ export default function DashboardPage() {
                 }, {
                   label: t('dashboard.completed'),
                   value: `${completionRate}%`,
-                  color: 'text-green-600', bg: 'bg-green-50 dark:bg-green-900/20',
+                  color: 'text-primary-600', bg: 'bg-primary-50 dark:bg-primary-900/20',
                 }, {
                   label: t('dashboard.cancellations'),
                   value: bookings.filter((b) => b.status === 'cancelled').length,

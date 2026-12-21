@@ -378,8 +378,8 @@ export default function UserManagementPage() {
           <div className="space-y-4">
             <p className="text-sm">{t('userManagement.passwordResetMessage')} <strong>{selectedUser.email}</strong>.</p>
             {generatedResetLink && (
-              <div className="p-3 rounded-lg bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 text-xs break-all">
-                <p className="font-semibold mb-1 text-green-700 dark:text-green-400">Reset-link gegenereerd:</p>
+              <div className="p-3 rounded-lg bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 text-xs break-all">
+                <p className="font-semibold mb-1 text-primary-700 dark:text-primary-400">Reset-link gegenereerd:</p>
                 <code>{window.location.origin}{generatedResetLink}</code>
               </div>
             )}

@@ -56,7 +56,7 @@ export default function ResetPasswordPage() {
 
         {success ? (
           <div className="text-center py-8">
-            <CheckCircle className="w-16 h-16 mx-auto text-green-500 mb-4" />
+            <CheckCircle className="w-16 h-16 mx-auto text-primary-500 mb-4" />
             <h2 className="text-xl font-bold mb-2">{t('auth.passwordChanged')}</h2>
             <p className="text-sm text-[var(--color-text-secondary)]">Je wordt doorgestuurd...</p>
           </div>

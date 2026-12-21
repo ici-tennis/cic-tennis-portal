@@ -251,7 +251,7 @@ export default function TeamsPage() {
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   {(
                                     [
-                                      { st: 'available', icon: Check, label: t('teams.available'), activeCls: 'bg-emerald-600 text-white border-emerald-600' },
+                                      { st: 'available', icon: Check, label: t('teams.available'), activeCls: 'bg-primary-600 text-white border-primary-600' },
                                       { st: 'reserve', icon: HelpCircle, label: t('teams.reserve'), activeCls: 'bg-amber-500 text-white border-amber-500' },
                                       { st: 'unavailable', icon: X, label: t('teams.unavailable'), activeCls: 'bg-red-600 text-white border-red-600' },
                                     ] as const
