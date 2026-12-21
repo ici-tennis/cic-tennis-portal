@@ -62,6 +62,7 @@ export interface Package {
   vip_tier_required?: VIPTier;
   vip_tier_upgrade?: VIPTier;
   active: boolean;
+  no_membership?: boolean;
   created_at: string;
 }
 

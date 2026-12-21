@@ -70,6 +70,7 @@ export default function CoursesPage() {
     vip_tier_required: '',
     vip_tier_upgrade: '',
     club_id: '',
+    no_membership: false,
   })
 
   const handlePurchase = async (pkg: Package, method: PaymentMethod) => {
@@ -109,6 +110,7 @@ export default function CoursesPage() {
       vip_tier_required: '',
       vip_tier_upgrade: '',
       club_id: '',
+      no_membership: false,
     })
     setDialogOpen(true)
   }
@@ -127,6 +129,7 @@ export default function CoursesPage() {
       vip_tier_required: pkg.vip_tier_required || '',
       vip_tier_upgrade: pkg.vip_tier_upgrade || '',
       club_id: pkg.club_id || '',
+      no_membership: Boolean(pkg.no_membership),
     })
     setDialogOpen(true)
   }
@@ -207,6 +210,9 @@ export default function CoursesPage() {
                         <span key={day} className="px-2 py-0.5 rounded bg-[var(--color-surface-tertiary)] text-xs font-medium">{day}</span>
                       ))}
                     </div>
+                    {pkg.no_membership && (
+                      <div className="inline-flex items-center px-2 py-0.5 rounded bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300 text-xs font-medium mt-2">{t('courses.noMembership')}</div>
+                    )}
                     {pkg.vip_tier_required && (
                       <div className="flex items-center gap-1 text-xs text-amber-600 mt-2">
                         <Crown className="w-3.5 h-3.5" /> {t('courses.vipRequired')}: {pkg.vip_tier_required}
@@ -263,6 +269,7 @@ export default function CoursesPage() {
               vip_tier_required: (form.vip_tier_required || undefined) as VIPTier | undefined,
               vip_tier_upgrade: (form.vip_tier_upgrade || undefined) as VIPTier | undefined,
               club_id: form.club_id || undefined,
+              no_membership: form.no_membership,
               active: true,
             }
             try {
@@ -300,6 +307,13 @@ export default function CoursesPage() {
             <Select label={t('courses.vipRequired')} value={form.vip_tier_required} onChange={(e) => setForm({ ...form, vip_tier_required: e.target.value })} options={[{ value: '', label: t('common.none') }, { value: 'bronze', label: 'Bronze' }, { value: 'silver', label: 'Silver' }, { value: 'gold', label: 'Gold' }]} />
             <Select label={t('courses.vipUpgrade')} value={form.vip_tier_upgrade} onChange={(e) => setForm({ ...form, vip_tier_upgrade: e.target.value })} options={[{ value: '', label: t('common.none') }, { value: 'bronze', label: 'Bronze' }, { value: 'silver', label: 'Silver' }, { value: 'gold', label: 'Gold' }]} />
           </div>
+          <label className="flex items-start gap-3 p-3 rounded-lg border border-[var(--color-border)] cursor-pointer">
+            <input type="checkbox" className="mt-0.5 w-4 h-4 accent-primary-500" checked={form.no_membership} onChange={(e) => setForm({ ...form, no_membership: e.target.checked })} />
+            <span>
+              <span className="block text-sm font-medium">{t('courses.noMembership')}</span>
+              <span className="block text-xs text-[var(--color-text-tertiary)]">{t('courses.noMembershipHint')}</span>
+            </span>
+          </label>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" type="button" onClick={() => setDialogOpen(false)}>{t('common.cancel')}</Button>
             <Button type="submit">{t('common.save')}</Button>

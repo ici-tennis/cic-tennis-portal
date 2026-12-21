@@ -594,6 +594,7 @@ export function initializeDatabase() {
   ensureColumn('bookings', 'drill_template_id', 'TEXT')
   ensureColumn('user_packages', 'low_credit_notified', 'INTEGER NOT NULL DEFAULT 0')
   ensureColumn('user_packages', 'auto_renewed', 'INTEGER NOT NULL DEFAULT 0')
+  ensureColumn('packages', 'no_membership', 'INTEGER NOT NULL DEFAULT 0')
   if (ensureColumn('clubs', 'sort_order', 'INTEGER NOT NULL DEFAULT 0')) seedClubOrder()
 
   db.exec(`
