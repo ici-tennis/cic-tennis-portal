@@ -164,7 +164,7 @@
     b.textContent = '';
     this.host.setAttribute('lang', l);
     if (this.kind === 'trial') return this.renderTrial(b);
-    b.appendChild(this.title(this.kind));
+    var hd = this.title(this.kind); if (hd) b.appendChild(hd);
     if (this.error) return b.appendChild(h('p', { class: 'note err', role: 'alert', text: t.loadError }));
     if (!this.data) return b.appendChild(h('p', { class: 'note', 'aria-busy': 'true', text: '…' }));
     var lim = parseInt(this.host.getAttribute('data-limit') || '0', 10);
@@ -209,7 +209,7 @@
   };
   Widget.prototype.renderTrial = function (b) {
     var t = T[lang()], self = this;
-    b.appendChild(this.title('trial'));
+    var hd = this.title('trial'); if (hd) b.appendChild(hd);
     var box = h('div', { class: 'card' });
     b.appendChild(box);
     this.formInto(box, 'trial', '', '', null, true);
