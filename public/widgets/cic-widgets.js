@@ -36,12 +36,12 @@
 
   var T = {
     en: {
-      packages: 'Packages', events: 'Experiences & events', trial: 'Book a trial',
+      packages: 'Lesson packages', events: 'Experiences & events', trial: 'Book a trial',
       lessons: function (n) { return n + (n === 1 ? ' lesson' : ' lessons'); },
       unlimited: 'Unlimited lessons', valid: function (d) { return 'valid ' + d + ' days'; },
       min: 'min', perMonth: '/ month', free: 'Free', request: 'Request', signup: 'Sign up', full: 'Full',
       spots: function (n) { return n + (n === 1 ? ' spot left' : ' spots left'); }, junior: 'Juniors',
-      emptyPackages: 'No packages available right now.', emptyEvents: 'No upcoming events right now.',
+      emptyPackages: 'No lesson packages available right now.', emptyEvents: 'No upcoming events right now.',
       loadError: 'This could not be loaded. Please try again later.',
       formTitle: function (what) { return what ? 'Request: ' + what : 'Book a trial lesson'; },
       name: 'Full name', email: 'Email', phone: 'Phone (optional)', message: 'Message (optional)', club: 'Location',
@@ -49,15 +49,15 @@
       sentTitle: 'Thank you', sent: 'We received your request and will contact you shortly.',
       invalid: 'Please enter your name and a valid email address.', failed: 'Sending failed. Please try again.',
       trialLead: 'Leave your details and we will plan your trial lesson with you.',
-      soon: 'Packages coming soon.'
+      soon: 'Lesson packages coming soon.'
     },
     nl: {
-      packages: 'Pakketten', events: 'Experiences & events', trial: 'Boek een proefles',
+      packages: 'Lespakketten', events: 'Experiences & events', trial: 'Boek een proefles',
       lessons: function (n) { return n + (n === 1 ? ' les' : ' lessen'); },
       unlimited: 'Onbeperkt lessen', valid: function (d) { return d + ' dagen geldig'; },
       min: 'min', perMonth: '/ maand', free: 'Gratis', request: 'Aanvragen', signup: 'Aanmelden', full: 'Vol',
       spots: function (n) { return 'Nog ' + n + (n === 1 ? ' plek' : ' plekken'); }, junior: 'Jeugd',
-      emptyPackages: 'Er zijn nu geen pakketten beschikbaar.', emptyEvents: 'Er zijn nu geen aankomende events.',
+      emptyPackages: 'Er zijn nu geen lespakketten beschikbaar.', emptyEvents: 'Er zijn nu geen aankomende events.',
       loadError: 'Dit kon niet worden geladen. Probeer het later opnieuw.',
       formTitle: function (what) { return what ? 'Aanvraag: ' + what : 'Proefles aanvragen'; },
       name: 'Volledige naam', email: 'E-mail', phone: 'Telefoon (optioneel)', message: 'Bericht (optioneel)', club: 'Locatie',
@@ -65,7 +65,7 @@
       sentTitle: 'Bedankt', sent: 'We hebben je aanvraag ontvangen en nemen snel contact met je op.',
       invalid: 'Vul je naam en een geldig e-mailadres in.', failed: 'Versturen mislukt. Probeer het opnieuw.',
       trialLead: 'Laat je gegevens achter, dan plannen we samen je proefles in.',
-      soon: 'Pakketten volgen binnenkort.'
+      soon: 'Lespakketten volgen binnenkort.'
     }
   };
   function lang() { return (document.documentElement.lang || 'en').slice(0, 2).toLowerCase() === 'nl' ? 'nl' : 'en'; }
