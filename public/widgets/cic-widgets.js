@@ -168,11 +168,12 @@
   }
 
   // The club picked in a data-group="pick" widget, shared with data-follow="club" widgets on the page.
-  var CLUB_KEY = 'cic-club:' + location.pathname + location.search;
+  // Kept in memory only: every visit to the page starts at the club overview.
+  var currentClub = null;
   var OPEN = 'open';   // the "no membership needed" view instead of a club
-  function pickedClub() { try { return sessionStorage.getItem(CLUB_KEY); } catch (e) { return null; } }
+  function pickedClub() { return currentClub; }
   function setPickedClub(id) {
-    try { id ? sessionStorage.setItem(CLUB_KEY, id) : sessionStorage.removeItem(CLUB_KEY); } catch (e) {}
+    currentClub = id || null;
     widgets.forEach(function (w) { if (w.following() && !w.body.querySelector('.dlg')) w.render(); });
   }
 
@@ -248,7 +249,6 @@
     b.appendChild(grid);
   };
   // Step 1: the visitor picks a club. Step 2: only that club's packages, with a way back.
-  // The choice is kept for the browser tab, so going back to the page keeps it.
   Widget.prototype.renderPick = function (b, items, t, l, openPkgs) {
     var self = this;
     var clubs = this.orderedClubs();
@@ -434,6 +434,12 @@
     // re-render when the site switches language (it sets <html lang>)
     new MutationObserver(function () { widgets.forEach(function (w) { if (!w.body.querySelector('.dlg')) w.render(); }); })
       .observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    // Back/forward cache: a page restored by the browser's back button also starts at the club overview
+    window.addEventListener('pageshow', function (ev) {
+      if (!ev.persisted) return;
+      currentClub = null;
+      widgets.forEach(function (w) { w.picked = null; if (!w.body.querySelector('.dlg')) w.render(); });
+    });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
