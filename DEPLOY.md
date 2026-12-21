@@ -26,7 +26,7 @@ Browser → nginx (:80/:443) → Express (:3001) → SQLite (data/tennis.db)
 | Requirement | Version |
 |-------------|---------|
 | OS | Ubuntu 20.04+ / Debian 11+ / any Linux |
-| Node.js | **v20 or higher** (LTS recommended) |
+| Node.js | **v24 (LTS)** |
 | npm | v10+ (comes with Node.js) |
 | nginx | latest (as reverse proxy) |
 | PM2 | latest (process manager) |
@@ -46,7 +46,7 @@ sudo apt-get install -y nodejs
 
 Verify:
 ```bash
-node --version   # should show v20.x.x or higher
+node --version   # should show v24.x.x or higher
 npm --version    # should show v10.x.x or higher
 ```
 
