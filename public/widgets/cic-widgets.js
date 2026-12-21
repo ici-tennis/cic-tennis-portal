@@ -42,7 +42,7 @@
 
   var T = {
     en: {
-      packages: 'Lesson packages', events: 'Experiences & events', trial: 'Book a trial',
+      packages: 'Lesson packages \u2013 juniors and adults', events: 'Experiences & events', trial: 'Book a trial',
       lessons: function (n) { return n + (n === 1 ? ' lesson' : ' lessons'); },
       unlimited: 'Unlimited lessons', valid: function (d) { return 'valid ' + d + ' days'; },
       min: 'min', perMonth: '/ month', free: 'Free', request: 'Request', signup: 'Sign up', full: 'Full',
@@ -64,7 +64,7 @@
       count: function (n) { return n ? n + (n === 1 ? ' lesson package' : ' lesson packages') : 'Coming soon'; }
     },
     nl: {
-      packages: 'Lespakketten', events: 'Experiences & events', trial: 'Boek een proefles',
+      packages: 'Lespakketten \u2013 jeugd en volwassenen', events: 'Experiences & events', trial: 'Boek een proefles',
       lessons: function (n) { return n + (n === 1 ? ' les' : ' lessen'); },
       unlimited: 'Onbeperkt lessen', valid: function (d) { return d + ' dagen geldig'; },
       min: 'min', perMonth: '/ maand', free: 'Gratis', request: 'Aanvragen', signup: 'Aanmelden', full: 'Vol',
