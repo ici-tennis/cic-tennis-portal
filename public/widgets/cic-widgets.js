@@ -18,6 +18,7 @@
  *   data-group="club"         packages: one heading per club with its packages below it;
  *                             a club without packages shows "packages coming soon"
  *                             Clubs come in the order set in the portal (Clubs → Volgorde op website).
+ *   data-group="pick"         packages: the visitor first picks a club, then sees only that club's packages
  *   data-club-order="A|B|C"   optional override of that order, each part matched case-insensitively
  *                             against the club name (unmatched clubs follow in portal order)
  *
@@ -50,7 +51,9 @@
       sentTitle: 'Thank you', sent: 'We received your request and will contact you shortly.',
       invalid: 'Please enter your name and a valid email address.', failed: 'Sending failed. Please try again.',
       trialLead: 'Leave your details and we will plan your trial lesson with you.',
-      soon: 'Lesson packages coming soon.'
+      soon: 'Lesson packages coming soon.',
+      pickLead: 'Choose your club to see its lesson packages.', back: 'Other club',
+      count: function (n) { return n ? n + (n === 1 ? ' lesson package' : ' lesson packages') : 'Coming soon'; }
     },
     nl: {
       packages: 'Lespakketten', events: 'Experiences & events', trial: 'Boek een proefles',
@@ -66,7 +69,9 @@
       sentTitle: 'Bedankt', sent: 'We hebben je aanvraag ontvangen en nemen snel contact met je op.',
       invalid: 'Vul je naam en een geldig e-mailadres in.', failed: 'Versturen mislukt. Probeer het opnieuw.',
       trialLead: 'Laat je gegevens achter, dan plannen we samen je proefles in.',
-      soon: 'Lespakketten volgen binnenkort.'
+      soon: 'Lespakketten volgen binnenkort.',
+      pickLead: 'Kies je vereniging om de lespakketten te zien.', back: 'Andere vereniging',
+      count: function (n) { return n ? n + (n === 1 ? ' lespakket' : ' lespakketten') : 'Binnenkort'; }
     }
   };
   function lang() { return (document.documentElement.lang || 'en').slice(0, 2).toLowerCase() === 'nl' ? 'nl' : 'en'; }
@@ -96,6 +101,17 @@
     '.club{margin:0 0 clamp(32px,4vw,56px)}',
     '.club-h{margin:0 0 4px;font-family:"Bodoni Moda",Georgia,"Times New Roman",serif;font-weight:700;font-size:clamp(1.2rem,1.6vw,23px);line-height:1.25;color:var(--text)}',
     '.club-loc{margin:0 0 16px;font-size:13px;letter-spacing:.04em;color:var(--dim)}',
+    '.lead{margin:0 0 20px;font-size:15px;color:var(--dim)}',
+    '.picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:clamp(12px,1.6vw,20px)}',
+    '.pick{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;min-height:112px;padding:20px 22px;text-align:left;cursor:pointer;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:2px;font:inherit;transition:border-color .2s,transform .2s,box-shadow .2s}',
+    ':host([data-theme="light"]) .pick{background:var(--paper);border-color:rgba(42,20,32,.12);border-left:3px solid #c9a860}',
+    '.pick:hover{border-color:var(--gold);transform:translateY(-2px);box-shadow:0 6px 18px rgba(42,20,32,.08)}',
+    '.pick b{font-family:"Bodoni Moda",Georgia,"Times New Roman",serif;font-size:19px;line-height:1.25}',
+    '.pick .loc{font-size:13px;color:var(--dim)}',
+    '.pick .cnt{margin-top:auto;padding-top:10px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}',
+    '.back{display:inline-flex;align-items:center;gap:8px;margin:0 0 18px;padding:6px 0;background:none;border:0;cursor:pointer;color:var(--gold);font:600 12px/1 Jost,"Century Gothic",system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase}',
+    '.back:hover{text-decoration:underline;text-underline-offset:4px}',
+    '@media (prefers-reduced-motion:reduce){.pick:hover{transform:none}}',
     '.note{padding:14px 16px;border:1px dashed var(--line-soft);font-size:14px;color:var(--dim)}',
     '.err{color:var(--err)}',
     '.date{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;font-family:Georgia,serif;color:var(--gold)}',
@@ -158,7 +174,7 @@
     var self = this;
     var jobs = [];
     if (this.kind === 'packages') jobs.push(fetchJson(this.api + '/api/public/packages' + this.qs()).then(function (d) { self.data = d; }));
-    if (this.kind === 'packages' && this.grouped()) jobs.push(fetchJson(this.api + '/api/public/clubs').then(function (d) { self.clubs = d; }));
+    if (this.kind === 'packages' && (this.grouped() || this.picking())) jobs.push(fetchJson(this.api + '/api/public/clubs').then(function (d) { self.clubs = d; }));
     else if (this.kind === 'events') jobs.push(fetchJson(this.api + '/api/public/events' + this.qs()).then(function (d) { self.data = d; }));
     else if (this.kind === 'trial') jobs.push(fetchJson(this.api + '/api/public/clubs').then(function (d) { self.clubs = d; self.data = []; }));
     else { this.body.appendChild(h('p', { class: 'note', text: 'Unknown widget: ' + this.kind })); return; }
@@ -166,6 +182,18 @@
     Promise.all(jobs).then(function () { self.render(); }, function () { self.error = true; self.render(); });
   };
   Widget.prototype.grouped = function () { return this.host.getAttribute('data-group') === 'club'; };
+  Widget.prototype.picking = function () { return this.host.getAttribute('data-group') === 'pick'; };
+  // Clubs in portal order, or in data-club-order when given.
+  Widget.prototype.orderedClubs = function () {
+    var order = (this.host.getAttribute('data-club-order') || '').split('|').map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean);
+    var rank = function (c) {
+      var n = (c.name || '').toLowerCase();
+      for (var i = 0; i < order.length; i++) if (n.indexOf(order[i]) !== -1) return i;
+      return order.length;
+    };
+    return this.clubs.map(function (c, i) { return { c: c, r: rank(c), i: i }; })
+      .sort(function (a, b2) { return a.r - b2.r || a.i - b2.i; }).map(function (x) { return x.c; });
+  };
   Widget.prototype.title = function (key) {
     var o = this.host.getAttribute('data-title');
     var txt = o != null ? o : T[lang()][key];
@@ -182,22 +210,55 @@
     var lim = parseInt(this.host.getAttribute('data-limit') || '0', 10);
     var items = lim > 0 ? this.data.slice(0, lim) : this.data;
     if (this.kind === 'packages' && this.grouped() && this.clubs) return this.renderByClub(b, items, t, l);
+    if (this.kind === 'packages' && this.picking() && this.clubs) return this.renderPick(b, items, t, l);
     if (!items.length) return b.appendChild(h('p', { class: 'note', text: this.kind === 'packages' ? t.emptyPackages : t.emptyEvents }));
     var grid = h('div', { class: 'grid' });
     items.forEach(function (it) { grid.appendChild(self.kind === 'packages' ? self.packageCard(it, t, l) : self.eventCard(it, t, l)); });
     b.appendChild(grid);
   };
+  // Step 1: the visitor picks a club. Step 2: only that club's packages, with a way back.
+  // The choice is kept for the browser tab, so going back to the page keeps it.
+  Widget.prototype.renderPick = function (b, items, t, l) {
+    var self = this, key = 'cic-club:' + location.pathname + location.search;
+    var clubs = this.orderedClubs();
+    var byId = function (id) { return clubs.filter(function (c) { return c.id === id; })[0]; };
+    if (this.picked === undefined) { try { this.picked = sessionStorage.getItem(key); } catch (e) { this.picked = null; } }
+    var club = this.picked && byId(this.picked);
+    var choose = function (id) {
+      self.picked = id;
+      try { id ? sessionStorage.setItem(key, id) : sessionStorage.removeItem(key); } catch (e) {}
+      self.render();
+      var f = self.body.querySelector(id ? '.back' : '.pick'); if (f) f.focus();
+    };
+    if (!club) {
+      b.appendChild(h('p', { class: 'lead', text: t.pickLead }));
+      b.appendChild(h('div', { class: 'picks' }, clubs.map(function (c) {
+        var n = items.filter(function (p) { return p.club_id === c.id; }).length;
+        return h('button', { class: 'pick', type: 'button', onclick: function () { choose(c.id); } }, [
+          h('b', { text: (c.name || '').trim() }),
+          c.location ? h('span', { class: 'loc', text: c.location }) : null,
+          h('span', { class: 'cnt', text: t.count(n) })
+        ]);
+      })));
+      return;
+    }
+    var own = items.filter(function (p) { return p.club_id === club.id; });
+    var sec = h('section', { class: 'club' }, [
+      h('button', { class: 'back', type: 'button', onclick: function () { choose(null); } }, ['\u2190 ' + t.back]),
+      h('h3', { class: 'club-h', text: (club.name || '').trim() }),
+      club.location ? h('p', { class: 'club-loc', text: club.location }) : null
+    ]);
+    if (own.length) {
+      var grid = h('div', { class: 'grid' });
+      own.forEach(function (p) { grid.appendChild(self.packageCard(p, t, l, true)); });
+      sec.appendChild(grid);
+    } else sec.appendChild(h('p', { class: 'note', text: t.soon }));
+    b.appendChild(sec);
+  };
   // One section per club, in data-club-order; the club's packages below its name, or "coming soon".
   Widget.prototype.renderByClub = function (b, items, t, l) {
     var self = this;
-    var order = (this.host.getAttribute('data-club-order') || '').split('|').map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean);
-    var rank = function (c) {
-      var n = (c.name || '').toLowerCase();
-      for (var i = 0; i < order.length; i++) if (n.indexOf(order[i]) !== -1) return i;
-      return order.length;
-    };
-    var clubs = this.clubs.map(function (c, i) { return { c: c, r: rank(c), i: i }; })
-      .sort(function (a, b2) { return a.r - b2.r || a.i - b2.i; }).map(function (x) { return x.c; });
+    var clubs = this.orderedClubs();
     var known = {};
     clubs.forEach(function (c) {
       known[c.id] = true;
