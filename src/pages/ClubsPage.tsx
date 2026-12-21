@@ -49,6 +49,7 @@ export default function ClubsPage() {
     courts_evening: '',
     hourly_rate: '',
     evening_rate: '',
+    sort_order: '',
   })
   const [editingClub, setEditingClub] = useState<ClubWithFinancials | null>(null)
   const [deleteConfirmClub, setDeleteConfirmClub] = useState<string | null>(null)
@@ -85,7 +86,7 @@ export default function ClubsPage() {
           <Button
             onClick={() => {
               setEditingClub(null)
-              setNewClub({ name: '', location: '', courts_day: '', courts_evening: '', hourly_rate: '', evening_rate: '' })
+              setNewClub({ name: '', location: '', courts_day: '', courts_evening: '', hourly_rate: '', evening_rate: '', sort_order: '' })
               setAddOpen(true)
             }}
             size="sm"
@@ -169,6 +170,7 @@ export default function ClubsPage() {
                     courts_evening: String(club.courts_evening),
                     hourly_rate: String(club.hourly_rate),
                     evening_rate: String(club.evening_rate),
+                    sort_order: String(club.sort_order ?? ''),
                   })
                   setAddOpen(true)
                 }}
@@ -195,6 +197,7 @@ export default function ClubsPage() {
               courts_evening: parseInt(newClub.courts_evening, 10) || 2,
               hourly_rate: parseFloat(newClub.hourly_rate) || 25,
               evening_rate: parseFloat(newClub.evening_rate) || 35,
+              ...(newClub.sort_order !== '' ? { sort_order: parseInt(newClub.sort_order, 10) || 0 } : {}),
               facilities: editingClub?.facilities || ['Kleedkamers'],
             }
             try {
@@ -207,7 +210,7 @@ export default function ClubsPage() {
               }
               setAddOpen(false)
               setEditingClub(null)
-              setNewClub({ name: '', location: '', courts_day: '', courts_evening: '', hourly_rate: '', evening_rate: '' })
+              setNewClub({ name: '', location: '', courts_day: '', courts_evening: '', hourly_rate: '', evening_rate: '', sort_order: '' })
             } catch (err: any) {
               toast.error(err.message)
             }
@@ -224,6 +227,7 @@ export default function ClubsPage() {
             <Input label={t('clubs.daytimeRate')} type="number" value={newClub.hourly_rate} onChange={(e) => setNewClub({ ...newClub, hourly_rate: e.target.value })} required />
             <Input label={t('clubs.eveningRate')} type="number" value={newClub.evening_rate} onChange={(e) => setNewClub({ ...newClub, evening_rate: e.target.value })} required />
           </div>
+          <Input label={t('clubs.websiteOrder')} type="number" value={newClub.sort_order} onChange={(e) => setNewClub({ ...newClub, sort_order: e.target.value })} placeholder={t('clubs.websiteOrderHint')} />
           <div className="flex justify-end gap-2">
             <Button variant="secondary" type="button" onClick={() => { setAddOpen(false); setEditingClub(null) }}>{t('common.cancel')}</Button>
             <Button type="submit">{editingClub ? t('common.update') : t('clubs.addClub')}</Button>

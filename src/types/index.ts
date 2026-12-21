@@ -43,6 +43,7 @@ export interface Club {
   facilities: string[];
   hourly_rate: number;
   evening_rate: number;
+  sort_order?: number;
   created_at: string;
 }
 

@@ -208,6 +208,8 @@ export const nl = {
     clubDeleted: 'Club verwijderd',
     daytimeRate: 'Uurtarief overdag (€)',
     eveningRate: 'Uurtarief avond (€)',
+    websiteOrder: 'Volgorde op website',
+    websiteOrderHint: 'Lager getal staat hoger op de website',
     financialOverview: 'Financieel overzicht',
     detailedReport: 'Gedetailleerd financieel rapport voor',
     reportExported: 'Rapport exported voor',

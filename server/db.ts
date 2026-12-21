@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3'
+import crypto from 'crypto'
 import path from 'path'
 import fs from 'fs'
 import { fileURLToPath } from 'url'
@@ -593,6 +594,7 @@ export function initializeDatabase() {
   ensureColumn('bookings', 'drill_template_id', 'TEXT')
   ensureColumn('user_packages', 'low_credit_notified', 'INTEGER NOT NULL DEFAULT 0')
   ensureColumn('user_packages', 'auto_renewed', 'INTEGER NOT NULL DEFAULT 0')
+  if (ensureColumn('clubs', 'sort_order', 'INTEGER NOT NULL DEFAULT 0')) seedClubOrder()
 
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_bookings_date_coach ON bookings(date, coach_id);
@@ -606,11 +608,33 @@ export function initializeDatabase() {
   `)
 }
 
-function ensureColumn(table: string, colName: string, colDef: string) {
+function ensureColumn(table: string, colName: string, colDef: string): boolean {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]
-  if (!cols.some((c) => c.name === colName)) {
-    db.exec(`ALTER TABLE ${table} ADD COLUMN ${colName} ${colDef}`)
-  }
+  if (cols.some((c) => c.name === colName)) return false
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${colName} ${colDef}`)
+  return true
+}
+
+// Runs once, when clubs.sort_order is first added: puts the academy's clubs in the
+// order the website shows them, and adds LTC Anonymus Purmerend if it is missing.
+// After this the order is managed in the portal (Clubs → Volgorde op website).
+function seedClubOrder() {
+  const order = ['tie-breakers', 'ddv', 'pst', 'west', 'zap', 'anonymus']
+  const clubs = db.prepare('SELECT id, name FROM clubs').all() as { id: string; name: string }[]
+  const tx = db.transaction(() => {
+    const isReal = clubs.some((c) => order.some((o) => c.name.toLowerCase().includes(o)))
+    if (isReal && !clubs.some((c) => c.name.toLowerCase().includes('anonymus'))) {
+      const id = crypto.randomUUID()
+      db.prepare('INSERT INTO clubs (id, name, location) VALUES (?, ?, ?)').run(id, 'LTC Anonymus Purmerend', 'Purmerend')
+      clubs.push({ id, name: 'LTC Anonymus Purmerend' })
+    }
+    const set = db.prepare('UPDATE clubs SET sort_order = ? WHERE id = ?')
+    for (const c of clubs) {
+      const rank = order.findIndex((o) => c.name.toLowerCase().includes(o))
+      set.run(rank === -1 ? 100 : (rank + 1) * 10, c.id)
+    }
+  })
+  tx()
 }
 
 export function migratePlaintextPasswords() {

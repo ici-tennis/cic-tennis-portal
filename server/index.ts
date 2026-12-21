@@ -399,7 +399,7 @@ app.get('/api/health', (_req, res) => {
 // ─── PUBLIC INTAKE (/proefles) ──────────────────────────────────────────────
 
 app.get('/api/public/clubs', (_req, res) => {
-  const clubs = db.prepare('SELECT id, name, location FROM clubs ORDER BY name').all()
+  const clubs = db.prepare('SELECT id, name, location FROM clubs ORDER BY sort_order, name').all()
   res.json(clubs)
 })
 
@@ -1141,7 +1141,7 @@ app.delete('/api/users/:id', requireAuth, requireRole('manager', 'owner'), (req,
 // ─── CLUBS ───────────────────────────────────────────────────────────────────
 
 app.get('/api/clubs', requireAuth, (_req, res) => {
-  const clubs = db.prepare('SELECT * FROM clubs ORDER BY name').all() as any[]
+  const clubs = db.prepare('SELECT * FROM clubs ORDER BY sort_order, name').all() as any[]
   res.json(parseRows(clubs, 'facilities'))
 })
 
@@ -1149,8 +1149,8 @@ app.post('/api/clubs', requireAuth, requireRole('owner', 'manager'), (req, res) 
   const c = req.body
   const id = c.id || crypto.randomUUID()
   db.prepare(
-    `INSERT INTO clubs (id, name, location, courts_day, courts_evening, facilities, hourly_rate, evening_rate)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO clubs (id, name, location, courts_day, courts_evening, facilities, hourly_rate, evening_rate, sort_order)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     c.name,
@@ -1160,6 +1160,7 @@ app.post('/api/clubs', requireAuth, requireRole('owner', 'manager'), (req, res) 
     JSON.stringify(c.facilities || []),
     c.hourly_rate || 0,
     c.evening_rate || 0,
+    Number(c.sort_order) || ((db.prepare('SELECT MAX(sort_order) AS m FROM clubs').get() as { m: number | null }).m ?? 0) + 10,
   )
   const created = db.prepare('SELECT * FROM clubs WHERE id = ?').get(id) as any
   res.status(201).json(parseJsonCols(created, 'facilities'))
@@ -1168,7 +1169,7 @@ app.post('/api/clubs', requireAuth, requireRole('owner', 'manager'), (req, res) 
 app.put('/api/clubs/:id', requireAuth, requireRole('owner', 'manager'), (req, res) => {
   const upd = buildSafeUpdate(
     req.body,
-    ['name', 'location', 'courts_day', 'courts_evening', 'facilities', 'hourly_rate', 'evening_rate'],
+    ['name', 'location', 'courts_day', 'courts_evening', 'facilities', 'hourly_rate', 'evening_rate', 'sort_order'],
     [],
     ['facilities'],
   )
