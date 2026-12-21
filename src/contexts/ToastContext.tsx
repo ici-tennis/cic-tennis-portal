@@ -19,7 +19,7 @@ interface ToastContextType {
 const ToastContext = createContext<ToastContextType | undefined>(undefined)
 
 const variantStyles: Record<ToastVariant, string> = {
-  success: 'bg-green-600 text-white',
+  success: 'bg-primary-600 text-white',
   error: 'bg-red-600 text-white',
   warning: 'bg-amber-600 text-white',
   info: 'bg-primary-600 text-white',

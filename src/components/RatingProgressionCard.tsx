@@ -135,7 +135,7 @@ export function RatingProgressionCard({
               <span
                 className={`inline-flex items-center gap-0.5 text-xs font-semibold px-1.5 py-0.5 rounded ${
                   knltbImproved
-                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                    ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-400'
                     : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
                 }`}
               >
@@ -159,7 +159,7 @@ export function RatingProgressionCard({
               <span
                 className={`inline-flex items-center gap-0.5 text-xs font-semibold px-1.5 py-0.5 rounded ${
                   cicImproved
-                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                    ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-400'
                     : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
                 }`}
               >
@@ -168,7 +168,7 @@ export function RatingProgressionCard({
               </span>
             )}
           </div>
-          <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+          <p className="text-2xl font-bold text-primary-600 dark:text-primary-400 mt-1">
             {currentCic !== null ? Number(currentCic).toFixed(2) : '-'}
           </p>
           <p className="text-[11px] text-[var(--color-text-tertiary)] mt-0.5">
@@ -209,7 +209,7 @@ export function RatingProgressionCard({
 
                 {/* Left Y-axis labels for CIC (10 top -> 1 bottom) */}
                 {showCic && (
-                  <g className="text-[9px] font-medium fill-emerald-600 dark:fill-emerald-400">
+                  <g className="text-[9px] font-medium fill-primary-600 dark:fill-primary-400">
                     <text x={PAD_LEFT - 6} y={PAD_TOP + 3} textAnchor="end">10</text>
                     <text x={PAD_LEFT - 6} y={PAD_TOP + PLOT_H / 2 + 3} textAnchor="end">5.5</text>
                     <text x={PAD_LEFT - 6} y={PAD_TOP + PLOT_H + 3} textAnchor="end">1</text>
@@ -229,7 +229,7 @@ export function RatingProgressionCard({
                 {showCic && cicSeries.length > 1 && (
                   <polyline
                     fill="none"
-                    stroke="#059669"
+                    stroke="#8c6f3b"
                     strokeWidth="2.5"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -244,12 +244,12 @@ export function RatingProgressionCard({
                     const cy = toCicY(pt.val)
                     return (
                       <g key={`cic-${pt.entry.id}`}>
-                        <circle cx={cx} cy={cy} r="4" fill="#059669" />
+                        <circle cx={cx} cy={cy} r="4" fill="#8c6f3b" />
                         <text
                           x={cx}
                           y={Math.max(11, cy - 8)}
                           textAnchor="middle"
-                          className="text-[9px] font-semibold fill-emerald-700 dark:fill-emerald-300"
+                          className="text-[9px] font-semibold fill-primary-700 dark:fill-primary-300"
                         >
                           {Number(pt.val).toFixed(1)}
                         </text>
@@ -318,7 +318,7 @@ export function RatingProgressionCard({
                 <div className="flex items-center gap-4">
                   {showCic && (
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="w-3 h-0.5 bg-emerald-600 inline-block rounded" />
+                      <span className="w-3 h-0.5 bg-primary-600 inline-block rounded" />
                       CIC (1→10)
                     </span>
                   )}
@@ -350,7 +350,7 @@ export function RatingProgressionCard({
                       KNLTB: {r.knltb_rating !== null && r.knltb_rating !== undefined ? Number(r.knltb_rating).toFixed(1) : '-'}
                     </span>
                     <span className="text-[var(--color-text-tertiary)]">•</span>
-                    <span className="text-emerald-700 dark:text-emerald-400">
+                    <span className="text-primary-700 dark:text-primary-400">
                       CIC: {r.cic_rating !== null && r.cic_rating !== undefined ? Number(r.cic_rating).toFixed(2) : '-'}
                     </span>
                   </div>

@@ -149,7 +149,7 @@ export default function BetaTestGuidePage() {
                 </div>
               </div>
               <button onClick={() => toggleStep(step.id)} className="shrink-0 mt-1">
-                {checkedSteps.includes(step.id) ? <CheckCircle className="w-5 h-5 text-green-500" /> : <Circle className="w-5 h-5 text-[var(--color-text-tertiary)]" />}
+                {checkedSteps.includes(step.id) ? <CheckCircle className="w-5 h-5 text-primary-500" /> : <Circle className="w-5 h-5 text-[var(--color-text-tertiary)]" />}
               </button>
             </div>
           </div>

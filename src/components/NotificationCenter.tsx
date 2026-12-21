@@ -80,7 +80,7 @@ export function NotificationCenter() {
                         {new Date(n.created_at).toLocaleDateString('nl-NL')}
                       </p>
                     </div>
-                    {n.read && <Check className="w-3.5 h-3.5 text-green-500 flex-shrink-0 ml-auto" />}
+                    {n.read && <Check className="w-3.5 h-3.5 text-primary-500 flex-shrink-0 ml-auto" />}
                   </div>
                 </button>
               ))

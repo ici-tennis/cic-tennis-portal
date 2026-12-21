@@ -91,7 +91,7 @@ export function SkillRadarCard({ playerId, canManage = false, title }: SkillRada
             <h2 className="text-lg font-semibold">{displayTitle}</h2>
             {avgScore !== null && (
               <p className="text-xs text-[var(--color-text-tertiary)]">
-                {t('skills.averageScore')}: <strong className="text-emerald-600 dark:text-emerald-400">{avgScore.toFixed(1)} / 10</strong>
+                {t('skills.averageScore')}: <strong className="text-primary-600 dark:text-primary-400">{avgScore.toFixed(1)} / 10</strong>
               </p>
             )}
           </div>
@@ -156,19 +156,19 @@ export function SkillRadarCard({ playerId, canManage = false, title }: SkillRada
               )}
               <polygon
                 points={polygonPoints(latest)}
-                fill="#059669"
+                fill="#8c6f3b"
                 fillOpacity={0.25}
-                stroke="#059669"
+                stroke="#8c6f3b"
                 strokeWidth="2.2"
               />
               {AXES.map((key, idx) => {
                 const [px, py] = polarPoint(idx, Number(latest[key]) || 0)
-                return <circle key={key} cx={px} cy={py} r="3.2" fill="#059669" />
+                return <circle key={key} cx={px} cy={py} r="3.2" fill="#8c6f3b" />
               })}
             </svg>
             <div className="flex items-center gap-4 text-[11px] text-[var(--color-text-secondary)]">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-3 h-2 bg-emerald-600/40 border border-emerald-600 inline-block rounded-sm" />
+                <span className="w-3 h-2 bg-primary-600/40 border border-primary-600 inline-block rounded-sm" />
                 {t('skills.latestLabel')} ({formatDate(latest.recorded_at)})
               </span>
               {previous && (
@@ -192,7 +192,7 @@ export function SkillRadarCard({ playerId, canManage = false, title }: SkillRada
                     <span className="font-semibold">
                       {val.toFixed(1)}
                       {delta !== null && delta !== 0 && (
-                        <span className={`ml-1.5 text-[11px] ${delta > 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+                        <span className={`ml-1.5 text-[11px] ${delta > 0 ? 'text-primary-600' : 'text-red-500'}`}>
                           ({delta > 0 ? `+${delta.toFixed(1)}` : delta.toFixed(1)})
                         </span>
                       )}
@@ -200,7 +200,7 @@ export function SkillRadarCard({ playerId, canManage = false, title }: SkillRada
                   </div>
                   <div className="w-full h-1.5 rounded-full bg-[var(--color-surface-tertiary)] overflow-hidden">
                     <div
-                      className="h-1.5 rounded-full bg-emerald-600"
+                      className="h-1.5 rounded-full bg-primary-600"
                       style={{ width: `${Math.min(100, val * 10)}%` }}
                     />
                   </div>

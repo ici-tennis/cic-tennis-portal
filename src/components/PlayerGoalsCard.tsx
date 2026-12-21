@@ -87,7 +87,7 @@ export function PlayerGoalsCard({
                 key={g.id}
                 className={`p-3.5 rounded-lg border transition-colors ${
                   done
-                    ? 'bg-emerald-50/50 dark:bg-emerald-900/10 border-emerald-200 dark:border-emerald-800/50'
+                    ? 'bg-primary-50/50 dark:bg-primary-900/10 border-primary-200 dark:border-primary-800/50'
                     : 'bg-[var(--color-surface-secondary)] border-[var(--color-border)]'
                 }`}
               >
@@ -136,7 +136,7 @@ export function PlayerGoalsCard({
                 <div className="flex items-center gap-3">
                   <div className="flex-1 bg-[var(--color-surface-tertiary)] rounded-full h-2 overflow-hidden">
                     <div
-                      className={`h-2 rounded-full transition-all ${done ? 'bg-emerald-500' : 'bg-primary-600'}`}
+                      className={`h-2 rounded-full transition-all ${done ? 'bg-primary-500' : 'bg-primary-600'}`}
                       style={{ width: `${Math.min(100, Math.max(0, g.progress))}%` }}
                     />
                   </div>
@@ -175,7 +175,7 @@ export function PlayerGoalsCard({
                             toast.error(err.message)
                           }
                         }}
-                        className="p-1 rounded bg-emerald-600 text-white hover:bg-emerald-700"
+                        className="p-1 rounded bg-primary-600 text-white hover:bg-primary-700"
                       >
                         <Check className="w-3 h-3" />
                       </button>

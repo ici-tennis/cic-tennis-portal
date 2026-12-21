@@ -416,7 +416,7 @@ export default function PlayersPage() {
 
           {aiResults && (
             <div className="space-y-2">
-              <h4 className="text-sm font-semibold flex items-center gap-2 text-green-600"><CheckCircle className="w-4 h-4" /> {t('players.aiPlanningResult')} ({aiResults.length})</h4>
+              <h4 className="text-sm font-semibold flex items-center gap-2 text-primary-600"><CheckCircle className="w-4 h-4" /> {t('players.aiPlanningResult')} ({aiResults.length})</h4>
               <div className="max-h-48 overflow-y-auto space-y-1.5">
                 {aiResults.map((r, i) => (
                   <div key={i} className="p-2.5 rounded-lg bg-[var(--color-surface-secondary)] text-sm space-y-0.5">

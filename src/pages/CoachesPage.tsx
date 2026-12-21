@@ -95,7 +95,7 @@ export default function CoachesPage() {
               <div key={coach.id} className="bg-[var(--color-surface)] rounded-xl border border-[var(--color-border)] p-5 hover:shadow-md transition-shadow">
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-full bg-green-100 dark:bg-green-900/20 flex items-center justify-center font-semibold text-green-700 dark:text-green-400">
+                    <div className="w-11 h-11 rounded-full bg-primary-100 dark:bg-primary-900/20 flex items-center justify-center font-semibold text-primary-700 dark:text-primary-400">
                       {coach.full_name.split(' ').map((n) => n[0]).join('').slice(0, 2)}
                     </div>
                     <div>

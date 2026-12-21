@@ -175,10 +175,10 @@ export default function ReportsPage() {
                         <div key={d.category}>
                           <div className="flex items-center justify-between mb-1">
                             <span className="text-sm">{d.category}</span>
-                            <span className="text-sm font-semibold text-green-600">{formatCurrency(d.amount)}</span>
+                            <span className="text-sm font-semibold text-primary-600">{formatCurrency(d.amount)}</span>
                           </div>
                           <div className="w-full bg-[var(--color-surface-tertiary)] rounded-full h-2">
-                            <div className="bg-green-500 h-2 rounded-full" style={{ width: `${totalIncome > 0 ? (d.amount / totalIncome) * 100 : 0}%` }} />
+                            <div className="bg-primary-500 h-2 rounded-full" style={{ width: `${totalIncome > 0 ? (d.amount / totalIncome) * 100 : 0}%` }} />
                           </div>
                         </div>
                       ))}
@@ -224,14 +224,14 @@ export default function ReportsPage() {
                     <tr key={d.category}>
                       <td className="px-4 py-3 text-sm font-medium">{d.category}</td>
                       <td className="px-4 py-3 text-sm hidden md:table-cell">{d.count}</td>
-                      <td className="px-4 py-3 text-sm text-right font-semibold text-green-600">{formatCurrency(d.amount)}</td>
+                      <td className="px-4 py-3 text-sm text-right font-semibold text-primary-600">{formatCurrency(d.amount)}</td>
                       <td className="px-4 py-3 text-sm text-right hidden md:table-cell">{totalIncome > 0 ? ((d.amount / totalIncome) * 100).toFixed(1) : '0.0'}%</td>
                     </tr>
                   ))}
                   <tr className="bg-[var(--color-surface-secondary)] font-bold">
                     <td className="px-4 py-3 text-sm">{t('reports.total')}</td>
                     <td className="px-4 py-3 text-sm hidden md:table-cell">{incomeData.reduce((a, d) => a + d.count, 0)}</td>
-                    <td className="px-4 py-3 text-sm text-right text-green-600">{formatCurrency(totalIncome)}</td>
+                    <td className="px-4 py-3 text-sm text-right text-primary-600">{formatCurrency(totalIncome)}</td>
                     <td className="px-4 py-3 text-sm text-right hidden md:table-cell">100%</td>
                   </tr>
                 </tbody>
@@ -272,9 +272,9 @@ export default function ReportsPage() {
               <div className="bg-[var(--color-surface)] rounded-xl border border-[var(--color-border)] p-6">
                 <h3 className="font-semibold mb-4">{t('reports.vatOverview')}</h3>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="p-4 rounded-lg bg-green-50 dark:bg-green-900/20">
+                  <div className="p-4 rounded-lg bg-primary-50 dark:bg-primary-900/20">
                     <p className="text-xs text-[var(--color-text-tertiary)]">{t('reports.vatOnIncome')} (21%)</p>
-                    <p className="text-xl font-bold text-green-600">{formatCurrency(vatOnIncome)}</p>
+                    <p className="text-xl font-bold text-primary-600">{formatCurrency(vatOnIncome)}</p>
                   </div>
                   <div className="p-4 rounded-lg bg-red-50 dark:bg-red-900/20">
                     <p className="text-xs text-[var(--color-text-tertiary)]">{t('reports.inputTax')} (21%)</p>
@@ -400,7 +400,7 @@ export default function ReportsPage() {
                           <tr key={c.coach_id}>
                             <td className="px-4 py-3 text-sm font-medium">{c.coach_name}</td>
                             <td className="px-4 py-3 text-sm text-right">{c.bookings_count}</td>
-                            <td className="px-4 py-3 text-sm text-right text-emerald-600">{c.completed_count}</td>
+                            <td className="px-4 py-3 text-sm text-right text-primary-600">{c.completed_count}</td>
                             <td className="px-4 py-3 text-sm text-right text-rose-600">{c.cancelled_count}</td>
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-3 min-w-[140px]">
