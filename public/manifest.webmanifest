@@ -4,8 +4,8 @@
   "description": "Tennis Academy Portal voor planning, lessen, facturatie en ratings",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f8fafc",
-  "theme_color": "#047857",
+  "background_color": "#faf7ef",
+  "theme_color": "#1a1a1a",
   "orientation": "portrait-primary",
   "icons": [
     {

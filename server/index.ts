@@ -138,6 +138,10 @@ function sanitizeUser(user: any) {
   }
 }
 
+function escapeHtml(v: string) {
+  return v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+}
+
 function createNotification(
   userId: string,
   title: string,
@@ -448,6 +452,112 @@ app.post('/api/public/trial-requests', authRateLimit, (req, res) => {
   pushRealtimeEvent('all', 'trial_updated', { trial_id: id })
   const created = db.prepare('SELECT * FROM trial_requests WHERE id = ?').get(id) as any
   res.status(201).json(parseJsonCols(created, 'preferred_days'))
+})
+
+// ─── PUBLIC WIDGET API (read-only catalogue + enquiry, used by cic-widgets.js) ───
+
+app.get('/api/public/packages', (req, res) => {
+  const clubId = req.query.club_id ? String(req.query.club_id) : null
+  const type = req.query.type ? String(req.query.type) : null
+  const rows = db
+    .prepare(
+      `SELECT p.id, p.name, p.description, p.price, p.lessons, p.validity_days, p.lesson_duration,
+              p.package_type, p.club_id, c.name AS club_name
+       FROM packages p LEFT JOIN clubs c ON c.id = p.club_id
+       WHERE p.active = 1 AND p.vip_tier_required IS NULL
+         AND (? IS NULL OR p.club_id = ?) AND (? IS NULL OR p.package_type = ?)
+       ORDER BY p.price`,
+    )
+    .all(clubId, clubId, type, type)
+  res.setHeader('Cache-Control', 'public, max-age=60')
+  res.json(rows)
+})
+
+app.get('/api/public/events', (req, res) => {
+  const clubId = req.query.club_id ? String(req.query.club_id) : null
+  const type = req.query.type ? String(req.query.type) : null
+  const today = new Date().toISOString().slice(0, 10)
+  const rows = db
+    .prepare(
+      `SELECT e.id, e.title, e.description, e.event_type, e.date, e.start_time, e.end_time,
+              e.location, e.club_id, c.name AS club_name, e.capacity, e.registered_count,
+              e.ticket_price, e.junior_only
+       FROM events e LEFT JOIN clubs c ON c.id = e.club_id
+       WHERE e.status = 'open' AND e.vip_only = 0 AND e.date >= ?
+         AND (? IS NULL OR e.club_id = ?) AND (? IS NULL OR e.event_type = ?)
+       ORDER BY e.date, e.start_time`,
+    )
+    .all(today, clubId, clubId, type, type) as any[]
+  res.setHeader('Cache-Control', 'public, max-age=60')
+  res.json(
+    rows.map((e) => ({
+      ...e,
+      junior_only: Boolean(e.junior_only),
+      spots_left: e.capacity > 0 ? Math.max(0, e.capacity - e.registered_count) : null,
+    })),
+  )
+})
+
+// A visitor asks for a package, an event or a trial from the website. It lands in the
+// same inbox as trial requests (managers get a notification), tagged with what was asked.
+app.post('/api/public/enquiries', authRateLimit, (req, res) => {
+  const str = (v: unknown, max = 500) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+  const fullName = str(req.body?.full_name, 120)
+  const email = str(req.body?.email, 200).toLowerCase()
+  const phone = str(req.body?.phone, 40) || null
+  const message = str(req.body?.message, 1000)
+  const kind = ['package', 'event', 'trial'].includes(str(req.body?.kind)) ? str(req.body?.kind) : 'trial'
+  const itemId = str(req.body?.item_id, 80)
+  const source = str(req.body?.source, 200)
+
+  if (!fullName || !email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    return res.status(400).json({ error: 'Naam en geldig e-mailadres zijn verplicht' })
+  }
+
+  let label = 'Proefles'
+  let clubId: string | null = req.body?.club_id ? String(req.body.club_id) : null
+  if (kind === 'package') {
+    const p = db.prepare('SELECT name, club_id FROM packages WHERE id = ? AND active = 1').get(itemId) as any
+    if (!p) return res.status(404).json({ error: 'Pakket niet gevonden' })
+    label = `Pakket: ${p.name}`
+    clubId = p.club_id || clubId
+  } else if (kind === 'event') {
+    const e = db.prepare("SELECT title, club_id FROM events WHERE id = ? AND status = 'open'").get(itemId) as any
+    if (!e) return res.status(404).json({ error: 'Event niet gevonden' })
+    label = `Event: ${e.title}`
+    clubId = e.club_id || clubId
+  }
+  if (clubId && !db.prepare('SELECT 1 FROM clubs WHERE id = ?').get(clubId)) clubId = null
+
+  const notes = [`[Website · ${label}]`, message, source && `Bron: ${source}`].filter(Boolean).join('\n')
+  const id = crypto.randomUUID()
+  db.transaction(() => {
+    db.prepare(
+      `INSERT INTO trial_requests (id, full_name, email, phone, club_id, experience_level, preferred_days, notes, status)
+       VALUES (?, ?, ?, ?, ?, 'beginner', '[]', ?, 'pending')`,
+    ).run(id, fullName, email, phone, clubId, notes)
+    const managers = db
+      .prepare("SELECT id FROM users WHERE role IN ('manager', 'owner') AND is_active = 1")
+      .all() as { id: string }[]
+    for (const m of managers) {
+      createNotification(
+        m.id,
+        'Nieuwe aanvraag via de website',
+        `${fullName} (${email}) — ${label}`,
+        'info',
+        '/players',
+      )
+    }
+  })()
+
+  sendEmail({
+    to: email,
+    subject: 'Aanvraag ontvangen',
+    html: `<p>Beste ${escapeHtml(fullName)},</p><p>Bedankt voor je aanvraag (${escapeHtml(label)}). We nemen snel contact met je op.</p>`,
+  }).catch(() => {})
+
+  pushRealtimeEvent('all', 'trial_updated', { trial_id: id })
+  res.status(201).json({ ok: true, id })
 })
 
 app.get(
@@ -6611,6 +6721,12 @@ app.get('/api/admin/backup', requireAuth, requireRole('manager', 'owner'), async
 })
 
 // ─── Start ───────────────────────────────────────────────────────────────────
+
+// Embeddable website widgets (served from public/widgets, also in dev)
+app.use(
+  '/widgets',
+  express.static(path.join(__dirname, '..', 'public', 'widgets'), { maxAge: '5m' }),
+)
 
 // Ensure unmatched /api/* endpoints fail fast with 404 JSON instead of hanging
 app.use('/api', (_req, res) => {

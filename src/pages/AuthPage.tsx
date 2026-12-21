@@ -94,13 +94,8 @@ export default function AuthPage() {
         </svg>
         <div className="relative z-10">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-sm flex items-center justify-center border border-white/25 shadow-sm">
-              <svg viewBox="0 0 24 24" className="w-6 h-6 text-white" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <rect x="3" y="4" width="18" height="16" rx="2" />
-                <line x1="12" y1="4" x2="12" y2="20" />
-                <line x1="3" y1="12" x2="21" y2="12" />
-                <circle cx="16.5" cy="8" r="2" fill="currentColor" stroke="none" />
-              </svg>
+            <div className="w-11 h-11 rounded-lg bg-[#0d0c0a] flex items-center justify-center border border-primary-500/60 shadow-sm">
+              <img src="/brand/gold-sign.png" alt="" className="w-[70%] h-[70%] object-contain" />
             </div>
             <div>
               <h1 className="text-white text-xl font-bold tracking-tight">CIC Tennis Portal</h1>
@@ -132,8 +127,8 @@ export default function AuthPage() {
 
         <div className="w-full max-w-md">
           <div className="lg:hidden flex items-center gap-3 mb-8 justify-center">
-            <div className="w-10 h-10 rounded-xl bg-primary-600 flex items-center justify-center shadow-sm">
-              <span className="text-white font-bold text-lg">CIC</span>
+            <div className="w-10 h-10 rounded-lg bg-[#0d0c0a] flex items-center justify-center border border-primary-500/60 shadow-sm">
+              <img src="/brand/gold-sign.png" alt="" className="w-[70%] h-[70%] object-contain" />
             </div>
             <h1 className="text-xl font-bold">Tennis Portal</h1>
           </div>
