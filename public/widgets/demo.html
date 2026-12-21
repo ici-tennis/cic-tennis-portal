@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CIC widgets · demo</title>
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  body{margin:0;background:#070605;color:#faf8f3;font-family:Jost,sans-serif}
+  .wrap{max-width:1100px;margin:0 auto;padding:48px 24px}
+  h1{font-family:Georgia,serif;margin:0 0 8px}
+  .lang button{background:none;border:1px solid #c9a860;color:#c9a860;padding:6px 12px;cursor:pointer}
+  section{margin:56px 0}
+  code{background:#17150f;padding:2px 6px;color:#e3cf9f}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Widgets demo</h1>
+  <p>Zo ziet het eruit op een pagina met de Maéro-stijl. <span class="lang">
+    <button onclick="document.documentElement.lang='nl'">NL</button>
+    <button onclick="document.documentElement.lang='en'">EN</button></span></p>
+
+  <section><div data-cic-widget="packages"></div></section>
+  <section><div data-cic-widget="events"></div></section>
+  <section style="background:#faf7ef;padding:24px"><div data-cic-widget="packages" data-theme="light" data-limit="2" data-title="Tennis-thema (licht)"></div></section>
+  <section><div data-cic-widget="trial" style="max-width:520px"></div></section>
+</div>
+<script src="/widgets/cic-widgets.js" defer></script>
+</body>
+</html>

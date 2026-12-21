@@ -16,15 +16,10 @@ import {
 } from 'lucide-react'
 
 function CourtLogo({ size = 'md' }: { size?: 'sm' | 'md' }) {
-  const dim = size === 'sm' ? 'w-7 h-7' : 'w-9 h-9'
+  const dim = size === 'sm' ? 'w-8 h-8' : 'w-10 h-10'
   return (
-    <div className={`${dim} rounded-xl bg-gradient-to-br from-primary-500 to-primary-700 flex items-center justify-center shadow-sm shrink-0`}>
-      <svg viewBox="0 0 24 24" className="w-5 h-5 text-white" fill="none" stroke="currentColor" strokeWidth="1.8">
-        <rect x="3" y="4" width="18" height="16" rx="2" />
-        <line x1="12" y1="4" x2="12" y2="20" />
-        <line x1="3" y1="12" x2="21" y2="12" />
-        <circle cx="16.5" cy="8" r="2" fill="currentColor" stroke="none" />
-      </svg>
+    <div className={`${dim} rounded-lg bg-[#0d0c0a] border border-primary-500/60 flex items-center justify-center shrink-0`}>
+      <img src="/brand/gold-sign.png" alt="" className="w-[70%] h-[70%] object-contain" />
     </div>
   )
 }

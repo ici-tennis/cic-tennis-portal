@@ -1,41 +1,49 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Jost', system-ui, -apple-system, sans-serif;
+  --font-display: 'Bodoni Moda', Georgia, 'Times New Roman', serif;
 
-  /* Tennis Court Emerald Primary Palette */
-  --color-primary-50: #ecfdf5;
-  --color-primary-100: #d1fae5;
-  --color-primary-200: #a7f3d0;
-  --color-primary-300: #6ee7b7;
-  --color-primary-400: #34d399;
-  --color-primary-500: #10b981;
-  --color-primary-600: #059669;
-  --color-primary-700: #047857;
-  --color-primary-800: #065f46;
-  --color-primary-900: #064e3b;
+  /* Near-square corners, as on the CIC Tennis and Maéro sites */
+  --radius-lg: 0.1875rem;
+  --radius-xl: 0.25rem;
+  --radius-2xl: 0.375rem;
+  --radius-3xl: 0.5rem;
 
-  /* Court Clay Accent Palette */
-  --color-accent-50: #fff7ed;
-  --color-accent-100: #ffedd5;
-  --color-accent-200: #fed7aa;
-  --color-accent-300: #fdba74;
-  --color-accent-400: #fb923c;
-  --color-accent-500: #f97316;
-  --color-accent-600: #ea580c;
-  --color-accent-700: #c2410c;
+  /* Gold primary palette (#C9A860 is the brand gold; 600 is the readable gold on cream) */
+  --color-primary-50: #faf6ea;
+  --color-primary-100: #f4ecd3;
+  --color-primary-200: #e8d6a6;
+  --color-primary-300: #dcc383;
+  --color-primary-400: #d6b86c;
+  --color-primary-500: #c9a860;
+  --color-primary-600: #8c6f3b;
+  --color-primary-700: #6b5329;
+  --color-primary-800: #2a2218;
+  --color-primary-900: #1a1815;
 
-  --color-gold: #f59e0b;
+  /* Aubergine accent (CIC Tennis) */
+  --color-accent-50: #f8eff3;
+  --color-accent-100: #efdce5;
+  --color-accent-200: #dcbacb;
+  --color-accent-300: #c590a9;
+  --color-accent-400: #a8628a;
+  --color-accent-500: #7a3b5c;
+  --color-accent-600: #4b2542;
+  --color-accent-700: #3a1c33;
+
+  --color-gold: #c9a860;
   --color-silver: #94a3b8;
-  --color-bronze: #d97706;
+  --color-bronze: #8a6d3b;
 
-  --color-surface: #ffffff;
-  --color-surface-secondary: #f6f8fb;
-  --color-surface-tertiary: #eef2f6;
-  --color-border: #e2e8f0;
-  --color-text-primary: #0f172a;
-  --color-text-secondary: #475569;
-  --color-text-tertiary: #64748b;
+  /* Light = CIC Tennis: cream page, warm paper cards, aubergine ink */
+  --color-surface: #fffdf8;
+  --color-surface-secondary: #faf7ef;
+  --color-surface-tertiary: #f4eee0;
+  --color-border: #e7dfcd;
+  --color-text-primary: #2a1420;
+  --color-text-secondary: #5b4a50;
+  --color-text-tertiary: #85766c;
 }
 
 :root {
@@ -44,21 +52,24 @@
 
 .dark {
   color-scheme: dark;
-  --color-surface: #0f172a;
-  --color-surface-secondary: #070b14;
-  --color-surface-tertiary: #1e293b;
-  --color-border: #1e293b;
-  --color-text-primary: #f8fafc;
-  --color-text-secondary: #cbd5e1;
-  --color-text-tertiary: #64748b;
+  /* Dark = Maéro: black ground, gold hairlines, cream text */
+  --color-surface: #0d0c0a;
+  --color-surface-secondary: #070605;
+  --color-surface-tertiary: #17150f;
+  --color-border: rgba(201, 168, 96, 0.28);
+  --color-text-primary: #faf8f3;
+  --color-text-secondary: rgba(250, 248, 243, 0.72);
+  --color-text-tertiary: rgba(250, 248, 243, 0.5);
 }
 
 h1, h2, h3 {
-  letter-spacing: -0.015em;
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: 0.005em;
 }
 
 ::selection {
-  background-color: rgba(16, 185, 129, 0.22);
+  background-color: rgba(201, 168, 96, 0.3);
 }
 
 body {

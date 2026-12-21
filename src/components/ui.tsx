@@ -86,7 +86,7 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 export function Button({ variant = 'primary', size = 'md', children, className, ...props }: ButtonProps) {
   const variants = {
-    primary: 'bg-primary-600 text-white hover:bg-primary-700 shadow-sm hover:shadow',
+    primary: 'bg-gradient-to-br from-primary-200 via-primary-500 to-[#b79a55] text-[#0d0c0a] border border-primary-500 hover:brightness-110 shadow-sm tracking-wide',
     secondary: 'bg-[var(--color-surface-tertiary)] text-[var(--color-text-primary)] hover:bg-[var(--color-border)]',
     danger: 'bg-red-600 text-white hover:bg-red-700 shadow-sm',
     ghost: 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-secondary)]',
