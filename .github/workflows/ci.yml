@@ -20,3 +20,21 @@ jobs:
       - run: npx tsc -p server/tsconfig.json --noEmit
       - run: npm run build
       - run: npm test
+
+  deploy:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: deploy-production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy to Hetzner
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 600 /dev/null ~/deploy_key
+          printf '%s\n' "$SSH_KEY" > ~/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/known_hosts
+          # The server key only runs /usr/local/bin/cic-tennis-deploy, which reads this tarball.
+          git archive --format=tar.gz HEAD | ssh -i ~/deploy_key -o UserKnownHostsFile=~/known_hosts root@jobradar.rions.nl
