@@ -15,6 +15,10 @@
  *   data-api="https://..."    override the API origin (default: where this script was loaded from)
  *   data-portal="https://..." where "Log in" links go (default: API origin)
  *   data-title="..."          override the heading, "" hides it
+ *   data-group="club"         packages: one heading per club with its packages below it;
+ *                             a club without packages shows "packages coming soon"
+ *   data-club-order="A|B|C"   with data-group: club order, each part matched case-insensitively
+ *                             against the club name (unmatched clubs follow in portal order)
  *
  * The language follows <html lang="nl|en"> and updates when the site switches language.
  * Everything renders in a Shadow DOM, so the site's CSS cannot break it and it cannot break the site.
@@ -44,7 +48,8 @@
       anyClub: 'No preference', send: 'Send request', sending: 'Sending…', cancel: 'Cancel', close: 'Close',
       sentTitle: 'Thank you', sent: 'We received your request and will contact you shortly.',
       invalid: 'Please enter your name and a valid email address.', failed: 'Sending failed. Please try again.',
-      trialLead: 'Leave your details and we will plan your trial lesson with you.'
+      trialLead: 'Leave your details and we will plan your trial lesson with you.',
+      soon: 'Packages coming soon.'
     },
     nl: {
       packages: 'Pakketten', events: 'Experiences & events', trial: 'Boek een proefles',
@@ -59,7 +64,8 @@
       anyClub: 'Geen voorkeur', send: 'Aanvraag versturen', sending: 'Versturen…', cancel: 'Annuleren', close: 'Sluiten',
       sentTitle: 'Bedankt', sent: 'We hebben je aanvraag ontvangen en nemen snel contact met je op.',
       invalid: 'Vul je naam en een geldig e-mailadres in.', failed: 'Versturen mislukt. Probeer het opnieuw.',
-      trialLead: 'Laat je gegevens achter, dan plannen we samen je proefles in.'
+      trialLead: 'Laat je gegevens achter, dan plannen we samen je proefles in.',
+      soon: 'Pakketten volgen binnenkort.'
     }
   };
   function lang() { return (document.documentElement.lang || 'en').slice(0, 2).toLowerCase() === 'nl' ? 'nl' : 'en'; }
@@ -86,6 +92,9 @@
     '.btn:hover,.btn:focus-visible{filter:brightness(1.07)}',
     '.btn[disabled]{opacity:.45;cursor:not-allowed;filter:none}',
     '.btn.ghost{background:transparent;color:var(--gold)}',
+    '.club{margin:0 0 clamp(32px,4vw,56px)}',
+    '.club-h{margin:0 0 4px;font-family:"Bodoni Moda",Georgia,"Times New Roman",serif;font-weight:700;font-size:clamp(1.2rem,1.6vw,23px);line-height:1.25;color:var(--text)}',
+    '.club-loc{margin:0 0 16px;font-size:13px;letter-spacing:.04em;color:var(--dim)}',
     '.note{padding:14px 16px;border:1px dashed var(--line-soft);font-size:14px;color:var(--dim)}',
     '.err{color:var(--err)}',
     '.date{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;font-family:Georgia,serif;color:var(--gold)}',
@@ -148,12 +157,14 @@
     var self = this;
     var jobs = [];
     if (this.kind === 'packages') jobs.push(fetchJson(this.api + '/api/public/packages' + this.qs()).then(function (d) { self.data = d; }));
+    if (this.kind === 'packages' && this.grouped()) jobs.push(fetchJson(this.api + '/api/public/clubs').then(function (d) { self.clubs = d; }));
     else if (this.kind === 'events') jobs.push(fetchJson(this.api + '/api/public/events' + this.qs()).then(function (d) { self.data = d; }));
     else if (this.kind === 'trial') jobs.push(fetchJson(this.api + '/api/public/clubs').then(function (d) { self.clubs = d; self.data = []; }));
     else { this.body.appendChild(h('p', { class: 'note', text: 'Unknown widget: ' + this.kind })); return; }
     this.render();
     Promise.all(jobs).then(function () { self.render(); }, function () { self.error = true; self.render(); });
   };
+  Widget.prototype.grouped = function () { return this.host.getAttribute('data-group') === 'club'; };
   Widget.prototype.title = function (key) {
     var o = this.host.getAttribute('data-title');
     var txt = o != null ? o : T[lang()][key];
@@ -169,18 +180,49 @@
     if (!this.data) return b.appendChild(h('p', { class: 'note', 'aria-busy': 'true', text: '…' }));
     var lim = parseInt(this.host.getAttribute('data-limit') || '0', 10);
     var items = lim > 0 ? this.data.slice(0, lim) : this.data;
+    if (this.kind === 'packages' && this.grouped() && this.clubs) return this.renderByClub(b, items, t, l);
     if (!items.length) return b.appendChild(h('p', { class: 'note', text: this.kind === 'packages' ? t.emptyPackages : t.emptyEvents }));
     var grid = h('div', { class: 'grid' });
     items.forEach(function (it) { grid.appendChild(self.kind === 'packages' ? self.packageCard(it, t, l) : self.eventCard(it, t, l)); });
     b.appendChild(grid);
   };
-  Widget.prototype.packageCard = function (p, t, l) {
+  // One section per club, in data-club-order; the club's packages below its name, or "coming soon".
+  Widget.prototype.renderByClub = function (b, items, t, l) {
+    var self = this;
+    var order = (this.host.getAttribute('data-club-order') || '').split('|').map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean);
+    var rank = function (c) {
+      var n = (c.name || '').toLowerCase();
+      for (var i = 0; i < order.length; i++) if (n.indexOf(order[i]) !== -1) return i;
+      return order.length;
+    };
+    var clubs = this.clubs.map(function (c, i) { return { c: c, r: rank(c), i: i }; })
+      .sort(function (a, b2) { return a.r - b2.r || a.i - b2.i; }).map(function (x) { return x.c; });
+    var known = {};
+    clubs.forEach(function (c) {
+      known[c.id] = true;
+      var own = items.filter(function (p) { return p.club_id === c.id; });
+      var sec = h('section', { class: 'club' }, [h('h3', { class: 'club-h', text: (c.name || '').trim() }), c.location ? h('p', { class: 'club-loc', text: c.location }) : null]);
+      if (own.length) {
+        var grid = h('div', { class: 'grid' });
+        own.forEach(function (p) { grid.appendChild(self.packageCard(p, t, l, true)); });
+        sec.appendChild(grid);
+      } else sec.appendChild(h('p', { class: 'note', text: t.soon }));
+      b.appendChild(sec);
+    });
+    var rest = items.filter(function (p) { return !known[p.club_id]; });
+    if (rest.length) {
+      var g = h('div', { class: 'grid' });
+      rest.forEach(function (p) { g.appendChild(self.packageCard(p, t, l)); });
+      b.appendChild(h('section', { class: 'club' }, [g]));
+    }
+  };
+  Widget.prototype.packageCard = function (p, t, l, inClub) {
     var self = this;
     var facts = [];
     facts.push(p.lessons >= 99 ? t.unlimited : t.lessons(p.lessons));
     if (p.lesson_duration) facts.push(p.lesson_duration + ' ' + t.min);
     if (p.validity_days && p.package_type !== 'recurring') facts.push(t.valid(p.validity_days));
-    if (p.club_name) facts.push(p.club_name);
+    if (p.club_name && !inClub) facts.push(p.club_name);
     return h('article', { class: 'card' }, [
       h('h3', { text: p.name }),
       h('p', { class: 'price' }, [money(p.price, l), p.package_type === 'recurring' ? h('small', { text: t.perMonth }) : null]),
