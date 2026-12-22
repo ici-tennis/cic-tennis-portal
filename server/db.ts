@@ -582,6 +582,18 @@ export function initializeDatabase() {
       value TEXT NOT NULL,
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS sepa_batches (
+      id TEXT PRIMARY KEY,
+      msg_id TEXT NOT NULL UNIQUE,
+      collection_date TEXT NOT NULL,
+      tx_count INTEGER NOT NULL,
+      total REAL NOT NULL,
+      status TEXT NOT NULL DEFAULT 'created',
+      xml TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      confirmed_at TEXT
+    );
   `)
 
   ensureColumn('bookings', 'court_id', 'TEXT')
@@ -595,6 +607,9 @@ export function initializeDatabase() {
   ensureColumn('user_packages', 'low_credit_notified', 'INTEGER NOT NULL DEFAULT 0')
   ensureColumn('user_packages', 'auto_renewed', 'INTEGER NOT NULL DEFAULT 0')
   ensureColumn('packages', 'no_membership', 'INTEGER NOT NULL DEFAULT 0')
+  ensureColumn('invoices', 'sepa_batch_id', 'TEXT')
+  // Set when a mandate's first collection is confirmed: later ones are RCUR instead of FRST.
+  ensureColumn('sepa_mandates', 'first_collected_at', 'TEXT')
   if (ensureColumn('clubs', 'sort_order', 'INTEGER NOT NULL DEFAULT 0')) seedClubOrder()
   addClubOnce('club-heb-durf', 'T.V. Heb Durf', 'Sportpark 9, 1121 MS Landsmeer', 'heb durf', 'anonymus')
 

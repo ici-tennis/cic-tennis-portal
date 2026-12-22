@@ -7,6 +7,7 @@ import { StatsCard } from '../components/StatsCard'
 import { Dialog, Button, Input, Select, Badge } from '../components/ui'
 import { CreditCard, Package, Receipt, Plus, Check, Download, ArrowUpRight, ArrowDownLeft, DollarSign, Loader2, X, RotateCcw, Pencil, Calculator } from 'lucide-react'
 import { generateInvoicePDF } from '../services/pdf'
+import { apiDownload } from '../services/api'
 import {
   useAcademyProfile,
   useBillingMutations,
@@ -15,6 +16,8 @@ import {
   usePaymentConfig,
   usePaymentMethods,
   usePayouts,
+  useSepaBatches,
+  useSepaBatchMutations,
   useSettingsMutation,
   useTransactions,
   useUserPackageMutations,
@@ -204,6 +207,7 @@ export default function BillingPage() {
           <div className="flex justify-end">
             <Button onClick={() => setMandateOpen(true)} size="sm"><Plus className="w-4 h-4" /> {t('billing.createMandate')}</Button>
           </div>
+          {manager && <SepaBatchesPanel />}
           <div className="bg-[var(--color-surface)] rounded-xl border border-[var(--color-border)] divide-y divide-[var(--color-border)]">
             {myMandates.length === 0 ? (
               <p className="p-8 text-center text-[var(--color-text-tertiary)]">{t('billing.noMandates', 'Geen mandaten gevonden')}</p>
@@ -848,6 +852,77 @@ export default function BillingPage() {
           ) : null
         })()}
       </Dialog>
+    </div>
+  )
+}
+
+// Incasso batches: a pain.008 file per run, uploaded by hand in ABN AMRO
+// Internet Bankieren Zakelijk, confirmed here once the money is in.
+function SepaBatchesPanel() {
+  const { t } = useTranslation()
+  const toast = useToast()
+  const { data } = useSepaBatches()
+  const { createBatch, confirmBatch, deleteBatch } = useSepaBatchMutations()
+  const [date, setDate] = useState('')
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    try {
+      await fn()
+      toast.success(ok)
+    } catch (err: any) {
+      toast.error(err.message)
+    }
+  }
+
+  return (
+    <div className="bg-[var(--color-surface)] rounded-xl border border-[var(--color-border)] p-4 space-y-4">
+      <div>
+        <h3 className="font-semibold">{t('billing.sepaBatches')}</h3>
+        <p className="text-xs text-[var(--color-text-secondary)]">{t('billing.sepaBatchesHint')}</p>
+      </div>
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          run(() => createBatch.mutateAsync(date), t('billing.sepaBatchCreated'))
+        }}
+      >
+        <Input type="date" label={t('billing.collectionDate')} value={date} onChange={(e) => setDate(e.target.value)} required />
+        <Button type="submit" size="sm" disabled={!data?.collectible.count || createBatch.isPending}>
+          <Plus className="w-4 h-4" /> {t('billing.createSepaBatch')} ({data?.collectible.count ?? 0} · {formatCurrency(data?.collectible.total ?? 0)})
+        </Button>
+      </form>
+      {(data?.batches.length ?? 0) > 0 && (
+        <div className="divide-y divide-[var(--color-border)]">
+          {data!.batches.map((b) => (
+            <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+              <div>
+                <p className="text-sm font-medium font-mono">{b.msg_id}</p>
+                <p className="text-xs text-[var(--color-text-secondary)]">
+                  {formatDate(b.collection_date)} · {b.tx_count}× · {formatCurrency(b.total)}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant={b.status === 'confirmed' ? 'success' : 'warning'}>
+                  {b.status === 'confirmed' ? t('billing.sepaConfirmed') : t('billing.sepaAwaiting')}
+                </Badge>
+                <Button size="sm" variant="outline" onClick={() => run(() => apiDownload(`/sepa/batches/${b.id}/file`, `${b.msg_id}.xml`), t('billing.sepaDownloaded'))}>
+                  <Download className="w-4 h-4" />
+                </Button>
+                {b.status === 'created' && (
+                  <>
+                    <Button size="sm" variant="secondary" onClick={() => run(() => confirmBatch.mutateAsync(b.id), t('billing.sepaBatchConfirmed'))}>
+                      <Check className="w-4 h-4" /> {t('billing.sepaConfirm')}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => run(() => deleteBatch.mutateAsync(b.id), t('billing.sepaBatchDeleted'))}>
+                      <X className="w-4 h-4" />
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
