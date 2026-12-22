@@ -243,6 +243,8 @@ export interface Invoice {
   status: InvoiceStatus;
   due_date: string;
   billing_profile_id?: 'lessons' | 'sales';
+  /** Invoice lines; absent on single-line invoices. amount is incl. VAT. */
+  lines?: { description: string; amount: number; vat_rate: number; vat_amount: number }[];
   in_sepa_batch?: boolean;
   paid_at?: string;
   created_at: string;

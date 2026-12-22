@@ -1397,6 +1397,36 @@ describe('CIC Tennis Portal API Integration Suite', () => {
     assert.equal(inv.data.vat_amount, 9, 'default stays the company rate')
     assert.equal((await apiReq('/invoices', { method: 'POST', token: managerToken, body: { user_id: '3', amount: 1, vat_rate: 'x' } })).status, 400)
 
+    // Multi-line invoice: 9% and 21% on one invoice, VAT per line, totals summed.
+    const multi = await apiReq('/invoices', {
+      method: 'POST',
+      token: managerToken,
+      body: {
+        user_id: '3',
+        status: 'draft',
+        billing_profile_id: 'sales',
+        lines: [
+          { description: 'Ballen', amount: 10.9 }, // company default 9%
+          { description: 'Shirt', amount: 36.3, vat_rate: 21 },
+        ],
+      },
+    })
+    assert.equal(multi.status, 201, multi.text)
+    assert.equal(multi.data.amount, 47.2)
+    assert.equal(multi.data.vat_amount, 0.9 + 6.3)
+    assert.equal(multi.data.description, 'Ballen, Shirt')
+    assert.deepEqual(multi.data.lines.map((l: any) => [l.vat_rate, l.vat_amount]), [[9, 0.9], [21, 6.3]])
+    const listedMulti = (await apiReq('/invoices', { token: managerToken })).data.find((x: any) => x.id === multi.data.id)
+    assert.equal(listedMulti.lines.length, 2)
+    for (const lines of [[], [{ description: '', amount: 5 }], [{ description: 'x', amount: 5, vat_rate: 101 }], [{ description: 'Korting', amount: -5 }]]) {
+      const bad = await apiReq('/invoices', { method: 'POST', token: managerToken, body: { user_id: '3', billing_profile_id: 'sales', lines } })
+      assert.equal(bad.status, 400, JSON.stringify(lines))
+    }
+    // Editing the total drops the now-stale lines.
+    const edited = await apiReq(`/invoices/${multi.data.id}`, { method: 'PUT', token: managerToken, body: { amount: 50 } })
+    assert.equal(edited.data.lines, undefined)
+    await apiReq(`/invoices/${multi.data.id}`, { method: 'PUT', token: managerToken, body: { status: 'cancelled' } })
+
     // Online payment goes to the lessons company only; sales invoices are paid by transfer.
     const pay = await apiReq(`/invoices/${inv.data.id}/pay`, { method: 'POST', token: traineeToken, body: {} })
     assert.equal(pay.status, 400)
