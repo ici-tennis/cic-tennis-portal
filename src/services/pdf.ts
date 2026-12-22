@@ -85,29 +85,52 @@ export function generateInvoicePDF(invoice: Invoice, profile?: BillingProfilePub
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(9)
   doc.text('Omschrijving', 18, tableTop + 1)
-  doc.text('Bedrag', pageWidth - 18, tableTop + 1, { align: 'right' })
+  doc.text('BTW', pageWidth - 60, tableTop + 1, { align: 'right' })
+  doc.text('Bedrag excl.', pageWidth - 18, tableTop + 1, { align: 'right' })
 
-  // ─── Table row ─────────────────────────────────────────────────────
+  // ─── Table rows ────────────────────────────────────────────────────
+  // Single-line invoices have no stored lines: rebuild one, deriving the rate from the amounts.
+  const net = invoice.amount - invoice.vat_amount
+  const derivedRate = net > 0 ? [0, 9, 21].reduce((a, b) => (Math.abs(b - (invoice.vat_amount / net) * 100) < Math.abs(a - (invoice.vat_amount / net) * 100) ? b : a)) : 0
+  const lines = invoice.lines?.length
+    ? invoice.lines
+    : [{ description: invoice.description, amount: invoice.amount, vat_rate: derivedRate, vat_amount: invoice.vat_amount }]
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(10)
-  const rowY = tableTop + 14
-  doc.text(invoice.description, 18, rowY)
-  doc.text(formatCurrency(invoice.amount - invoice.vat_amount), pageWidth - 18, rowY, { align: 'right' })
+  let rowY = tableTop + 12
+  for (const line of lines) {
+    if (rowY > 240) {
+      doc.addPage()
+      rowY = 20
+    }
+    doc.text(doc.splitTextToSize(line.description, pageWidth - 100)[0], 18, rowY)
+    doc.text(`${line.vat_rate}%`, pageWidth - 60, rowY, { align: 'right' })
+    doc.text(formatCurrency(line.amount - line.vat_amount), pageWidth - 18, rowY, { align: 'right' })
+    rowY += 7
+  }
 
   // ─── Totals ────────────────────────────────────────────────────────
-  const totalsY = rowY + 20
+  const vatByRate = new Map<number, number>()
+  for (const l of lines) vatByRate.set(l.vat_rate, (vatByRate.get(l.vat_rate) || 0) + l.vat_amount)
+  const rates = [...vatByRate.keys()].sort((a, b) => a - b)
+  if (rowY + rates.length * 8 + 50 > 270) {
+    doc.addPage()
+    rowY = 20
+  }
+  let totalsY = rowY + 8
   doc.setDrawColor(200)
   doc.line(pageWidth / 2, totalsY - 5, pageWidth - 14, totalsY - 5)
 
   doc.setFontSize(9)
   doc.text('Subtotaal:', pageWidth / 2 + 5, totalsY + 2)
-  doc.text(formatCurrency(invoice.amount - invoice.vat_amount), pageWidth - 18, totalsY + 2, { align: 'right' })
+  doc.text(formatCurrency(net), pageWidth - 18, totalsY + 2, { align: 'right' })
 
-  // Rate isn't stored: derive it from the amounts, snapped to the Dutch rates.
-  const net = invoice.amount - invoice.vat_amount
-  const ratePct = net > 0 ? [0, 9, 21].reduce((a, b) => (Math.abs(b - (invoice.vat_amount / net) * 100) < Math.abs(a - (invoice.vat_amount / net) * 100) ? b : a)) : 0
-  doc.text(`BTW (${ratePct}%):`, pageWidth / 2 + 5, totalsY + 10)
-  doc.text(formatCurrency(invoice.vat_amount), pageWidth - 18, totalsY + 10, { align: 'right' })
+  for (const rate of rates) {
+    totalsY += 8
+    doc.text(`BTW (${rate}%):`, pageWidth / 2 + 5, totalsY + 2)
+    doc.text(formatCurrency(vatByRate.get(rate)!), pageWidth - 18, totalsY + 2, { align: 'right' })
+  }
+  totalsY -= 8
 
   doc.setDrawColor(200)
   doc.line(pageWidth / 2, totalsY + 14, pageWidth - 14, totalsY + 14)

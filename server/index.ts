@@ -51,6 +51,7 @@ import {
   listBillingProfiles,
   nextInvoiceNumber,
   publicBillingProfile,
+  cents,
   vatFromGross,
   vatOnNet,
 } from './billing.js'
@@ -2958,6 +2959,7 @@ app.get('/api/invoices', requireAuth, (req, res) => {
     paid_at: r.paid_at,
     created_at: r.created_at,
     billing_profile_id: r.billing_profile_id,
+    lines: r.lines ? JSON.parse(r.lines) : undefined,
     in_sepa_batch: Boolean(r.sepa_batch_id),
     user: r.user_name
       ? {
@@ -2985,40 +2987,61 @@ app.post('/api/invoices', requireAuth, requireRole('manager', 'owner'), (req, re
   if (!Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100) {
     return res.status(400).json({ error: 'Invalid vat_rate' })
   }
-  const amount = Number(i.amount) || 0
-  const vatAmount =
-    i.vat_amount !== undefined && i.vat_amount !== null && i.vat_amount !== ''
+  // Optional invoice lines, each with its own VAT rate (e.g. 9% and 21% on one invoice).
+  let lines: { description: string; amount: number; vat_rate: number; vat_amount: number }[] | null = null
+  if (i.lines !== undefined && i.lines !== null) {
+    if (!Array.isArray(i.lines) || i.lines.length < 1 || i.lines.length > 50) {
+      return res.status(400).json({ error: 'Een factuur heeft 1 tot 50 regels' })
+    }
+    lines = []
+    for (const l of i.lines) {
+      const description = typeof l?.description === 'string' ? l.description.trim() : ''
+      const lineAmount = cents(Number(l?.amount))
+      const rate = l?.vat_rate === undefined || l?.vat_rate === '' ? profile.vat_rate : Number(l.vat_rate)
+      if (!description || description.length > 200 || !Number.isFinite(lineAmount) || lineAmount === 0 || !Number.isFinite(rate) || rate < 0 || rate > 100) {
+        return res.status(400).json({ error: 'Ongeldige factuurregel' })
+      }
+      lines.push({ description, amount: lineAmount, vat_rate: rate, vat_amount: vatFromGross(lineAmount, rate) })
+    }
+  }
+  const amount = lines ? cents(lines.reduce((s, l) => s + l.amount, 0)) : Number(i.amount) || 0
+  if (lines && amount <= 0) return res.status(400).json({ error: 'Het totaal moet groter zijn dan 0' })
+  const vatAmount = lines
+    ? cents(lines.reduce((s, l) => s + l.vat_amount, 0))
+    : i.vat_amount !== undefined && i.vat_amount !== null && i.vat_amount !== ''
       ? Number(i.vat_amount)
       : vatFromGross(amount, vatRate)
+  const description = (typeof i.description === 'string' && i.description.trim()) || (lines ? lines.map((l) => l.description).join(', ').slice(0, 200) : '')
   const invoiceNumber =
     typeof i.invoice_number === 'string' && i.invoice_number.trim()
       ? i.invoice_number.trim()
       : nextInvoiceNumber(profile.id)
 
   db.prepare(
-    `INSERT INTO invoices (id, invoice_number, user_id, amount, vat_amount, description, status, due_date, paid_at, billing_profile_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO invoices (id, invoice_number, user_id, amount, vat_amount, description, status, due_date, paid_at, billing_profile_id, lines)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     invoiceNumber,
     i.user_id,
     amount,
     vatAmount,
-    i.description || '',
+    description,
     i.status || 'sent',
     i.due_date || dueDateFor(profile.id),
     i.paid_at || null,
     profile.id,
+    lines ? JSON.stringify(lines) : null,
   )
   createNotification(
     i.user_id,
     'Nieuwe factuur',
-    `Factuur ${invoiceNumber} (${i.description || ''}) is aangemaakt.`,
+    `Factuur ${invoiceNumber} (${description}) is aangemaakt.`,
     'invoice',
     '/billing',
   )
-  const created = db.prepare('SELECT * FROM invoices WHERE id = ?').get(id)
-  res.status(201).json(created)
+  const created = db.prepare('SELECT * FROM invoices WHERE id = ?').get(id) as any
+  res.status(201).json({ ...created, lines: created.lines ? JSON.parse(created.lines) : undefined })
 })
 
 app.put('/api/invoices/:id', requireAuth, requireRole('manager', 'owner'), (req, res) => {
@@ -3038,6 +3061,8 @@ app.put('/api/invoices/:id', requireAuth, requireRole('manager', 'owner'), (req,
 
   db.transaction(() => {
     db.prepare(`UPDATE invoices SET ${upd.sets} WHERE id = ?`).run(...upd.values, id)
+    // Edited totals no longer match the stored lines: fall back to a single-line invoice.
+    if ('amount' in req.body || 'vat_amount' in req.body) db.prepare('UPDATE invoices SET lines = NULL WHERE id = ?').run(id)
 
     if (req.body.status === 'paid' && existing.status !== 'paid') {
       const txExists = db
@@ -3059,7 +3084,8 @@ app.put('/api/invoices/:id', requireAuth, requireRole('manager', 'owner'), (req,
     }
   })()
 
-  res.json(db.prepare('SELECT * FROM invoices WHERE id = ?').get(id))
+  const updated = db.prepare('SELECT * FROM invoices WHERE id = ?').get(id) as any
+  res.json({ ...updated, lines: updated.lines ? JSON.parse(updated.lines) : undefined })
 })
 
 function reconcilePaidInvoice(

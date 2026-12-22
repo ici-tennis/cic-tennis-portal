@@ -86,10 +86,18 @@ export default function BillingPage() {
   )
   const [invClient, setInvClient] = useState('')
   const [invProfile, setInvProfile] = useState<'lessons' | 'sales'>('lessons')
-  const [invDesc, setInvDesc] = useState('')
-  const [invAmount, setInvAmount] = useState('')
+  const emptyLine = { description: '', amount: '', vat_rate: '' } // vat_rate '' = company default
+  const [invLines, setInvLines] = useState([emptyLine])
   const [invDue, setInvDue] = useState('')
-  const [invVat, setInvVat] = useState('')
+  const setInvLine = (idx: number, patch: Partial<typeof emptyLine>) =>
+    setInvLines((ls) => ls.map((l, i) => (i === idx ? { ...l, ...patch } : l)))
+  const invDefaultRate = billingProfiles.find((p) => p.id === invProfile)?.vat_rate ?? 21
+  const invTotal = invLines.reduce((s, l) => s + (parseFloat(l.amount) || 0), 0)
+  const invVatTotal = invLines.reduce((s, l) => {
+    const gross = parseFloat(l.amount) || 0
+    const rate = l.vat_rate === '' ? invDefaultRate : Number(l.vat_rate)
+    return s + Math.round((gross - gross / (1 + rate / 100)) * 100) / 100
+  }, 0)
   const [processing, setProcessing] = useState(false)
   const [weroPhone, setWeroPhone] = useState('')
   const [weroOpen, setWeroOpen] = useState(false)
@@ -721,23 +729,18 @@ export default function BillingPage() {
           onSubmit={async (e) => {
             e.preventDefault()
             if (!invClient) return
-            const amt = parseFloat(invAmount) || 0
             try {
               const created = await createInvoice.mutateAsync({
                 user_id: invClient,
-                description: invDesc,
-                amount: amt,
                 status: 'sent',
                 billing_profile_id: invProfile,
+                lines: invLines.map((l) => ({ description: l.description, amount: parseFloat(l.amount), ...(l.vat_rate === '' ? {} : { vat_rate: Number(l.vat_rate) }) })),
                 ...(invDue ? { due_date: invDue } : {}),
-                ...(invVat ? { vat_rate: Number(invVat) } : {}),
-              } as Partial<Invoice> & { vat_rate?: number })
+              } as unknown as Partial<Invoice>)
               setInvoiceOpen(false)
               setInvClient('')
-              setInvDesc('')
-              setInvAmount('')
+              setInvLines([emptyLine])
               setInvDue('')
-              setInvVat('')
               toast.success(`${t('billing.invoiceCreated')} — ${created.invoice_number}`)
             } catch (err: any) {
               toast.error(err.message)
@@ -757,22 +760,49 @@ export default function BillingPage() {
             onChange={(e) => setInvProfile(e.target.value as 'lessons' | 'sales')}
             options={billingProfiles.map((p) => ({ value: p.id, label: `${p.label}${p.company_name ? ` — ${p.company_name}` : ''} (${p.vat_rate}% btw)` }))}
           />
-          <Select
-            label={t('billing.vatRate')}
-            value={invVat}
-            onChange={(e) => setInvVat(e.target.value)}
-            options={[
-              { value: '', label: `${t('billing.vatDefault')} (${billingProfiles.find((p) => p.id === invProfile)?.vat_rate ?? 21}%)` },
-              { value: '21', label: '21%' },
-              { value: '9', label: '9%' },
-              { value: '0', label: '0%' },
-            ]}
-          />
-          <Input label={t('common.description')} value={invDesc} onChange={(e) => setInvDesc(e.target.value)} required />
-          <div className="grid grid-cols-2 gap-4">
-            <Input label={`${t('common.amount')} (€, incl. btw)`} type="number" min="0.01" step="0.01" value={invAmount} onChange={(e) => setInvAmount(e.target.value)} required />
-            <Input label={`${t('billing.dueDate')} (${t('billing.dueDateDefault')})`} type="date" value={invDue} onChange={(e) => setInvDue(e.target.value)} />
+          <div className="space-y-2">
+            <div className="grid grid-cols-[1fr_6.5rem_7.5rem_2rem] gap-2 text-sm font-medium text-[var(--color-text-secondary)]">
+              <span>{t('common.description')}</span>
+              <span>{t('common.amount')} (€, incl. btw)</span>
+              <span>{t('billing.vatRate')}</span>
+              <span />
+            </div>
+            {invLines.map((l, idx) => (
+              <div key={idx} className="grid grid-cols-[1fr_6.5rem_7.5rem_2rem] gap-2 items-center">
+                <Input aria-label={t('common.description')} value={l.description} onChange={(e) => setInvLine(idx, { description: e.target.value })} maxLength={200} required />
+                <Input aria-label={t('common.amount')} type="number" step="0.01" value={l.amount} onChange={(e) => setInvLine(idx, { amount: e.target.value })} required />
+                <Select
+                  aria-label={t('billing.vatRate')}
+                  value={l.vat_rate}
+                  onChange={(e) => setInvLine(idx, { vat_rate: e.target.value })}
+                  options={[
+                    { value: '', label: `${invDefaultRate}% (std)`, title: t('billing.vatDefault') } as { value: string; label: string },
+                    { value: '21', label: '21%' },
+                    { value: '9', label: '9%' },
+                    { value: '0', label: '0%' },
+                  ]}
+                />
+                <button
+                  type="button"
+                  aria-label={t('billing.removeLine')}
+                  disabled={invLines.length === 1}
+                  onClick={() => setInvLines((ls) => ls.filter((_, i) => i !== idx))}
+                  className="p-1 rounded hover:bg-[var(--color-surface-hover)] disabled:opacity-30"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+            <div className="flex items-center justify-between">
+              <Button type="button" variant="secondary" size="sm" disabled={invLines.length >= 50} onClick={() => setInvLines((ls) => [...ls, emptyLine])}>
+                <Plus className="w-4 h-4" /> {t('billing.addLine')}
+              </Button>
+              <span className="text-sm">
+                {t('billing.total')}: <strong>{formatCurrency(invTotal)}</strong> ({t('billing.vatIncluded')} {formatCurrency(invVatTotal)})
+              </span>
+            </div>
           </div>
+          <Input label={`${t('billing.dueDate')} (${t('billing.dueDateDefault')})`} type="date" value={invDue} onChange={(e) => setInvDue(e.target.value)} />
           <div className="flex justify-end gap-2">
             <Button variant="secondary" type="button" onClick={() => setInvoiceOpen(false)}>{t('common.cancel')}</Button>
             <Button type="submit">{t('billing.createInvoice')}</Button>

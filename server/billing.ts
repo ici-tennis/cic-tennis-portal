@@ -67,7 +67,7 @@ export function nextInvoiceNumber(profileId: string): string {
   }
 }
 
-const cents = (n: number) => Math.round(n * 100) / 100
+export const cents = (n: number) => Math.round(n * 100) / 100
 
 /** VAT contained in a price that includes VAT. */
 export const vatFromGross = (gross: number, ratePct: number) => cents(gross - gross / (1 + ratePct / 100))

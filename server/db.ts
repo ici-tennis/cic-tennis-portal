@@ -649,6 +649,7 @@ export function initializeDatabase() {
   // 'one_off' (eenmalig) mandates cover exactly one invoice; 'recurring' (doorlopend) all of a company's.
   ensureColumn('sepa_mandates', 'mandate_type', "TEXT NOT NULL DEFAULT 'recurring'")
   ensureColumn('sepa_mandates', 'one_off_invoice_id', 'TEXT')
+  ensureColumn('invoices', 'lines', 'TEXT') // JSON [{description, amount (incl. btw), vat_rate, vat_amount}]; NULL = single-line invoice
   ensureColumn('invoices', 'sepa_mandate_id', 'TEXT') // the mandate an invoice was collected under
   seedBillingProfiles()
   // Everything that existed before billing profiles belongs to the lessons company.
