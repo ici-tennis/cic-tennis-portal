@@ -2,6 +2,7 @@ import { after, before, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -50,9 +51,48 @@ async function waitForServer(timeoutMs = 15000): Promise<void> {
   throw new Error('Test server did not become healthy within timeout')
 }
 
+// Stand-in for the Tikkie sandbox API (field names per ABN AMRO Tikkie v2).
+const tikkieMock = {
+  calls: [] as string[],
+  requests: new Map<string, { description: string; amountInCents: number; referenceId: string; paidCents: number }>(),
+  server: http.createServer((req, res) => {
+    let raw = ''
+    req.on('data', (c) => (raw += c))
+    req.on('end', () => {
+      tikkieMock.calls.push(`${req.method} ${req.url} key=${req.headers['api-key']} token=${req.headers['x-app-token'] || ''}`)
+      const send = (status: number, body: unknown) => {
+        res.writeHead(status, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify(body))
+      }
+      if (req.method === 'POST' && req.url === '/sandboxapps') return send(201, { appToken: 'sandbox-app-token' })
+      if (req.method === 'POST' && req.url === '/paymentrequests') {
+        const body = JSON.parse(raw)
+        const token = `pr${tikkieMock.requests.size + 1}`
+        tikkieMock.requests.set(token, { ...body, paidCents: 0 })
+        return send(201, { paymentRequestToken: token, url: `https://tikkie.me/pay/Tikkie/${token}`, status: 'OPEN', ...body })
+      }
+      const m = req.url?.match(/^\/paymentrequests\/([^/]+)$/)
+      const pr = m && tikkieMock.requests.get(m[1])
+      if (req.method === 'GET' && pr) {
+        return send(200, {
+          paymentRequestToken: m![1],
+          referenceId: pr.referenceId,
+          amountInCents: pr.amountInCents,
+          status: 'OPEN',
+          numberOfPayments: pr.paidCents ? 1 : 0,
+          totalAmountPaidInCents: pr.paidCents,
+        })
+      }
+      send(404, { errors: [{ code: 'NOT_FOUND', message: 'not found', status: 404 }] })
+    })
+  }),
+}
+
 before(async () => {
   tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cic-tennis-test-'))
   const dbPath = path.join(tempDir, 'test.db')
+  await new Promise<void>((r) => tikkieMock.server.listen(0, '127.0.0.1', r))
+  const tikkiePort = (tikkieMock.server.address() as { port: number }).port
 
   serverProc = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
     cwd: process.cwd(),
@@ -62,6 +102,7 @@ before(async () => {
       DB_PATH: dbPath,
       DISABLE_SCHEDULER: '1',
       DISABLE_RATE_LIMIT: '1',
+      TIKKIE_API_URL: `http://127.0.0.1:${tikkiePort}`,
     },
     stdio: 'ignore',
   })
@@ -91,6 +132,7 @@ before(async () => {
 })
 
 after(async () => {
+  tikkieMock.server.close()
   if (serverProc && !serverProc.killed) {
     serverProc.kill('SIGTERM')
     await new Promise((r) => setTimeout(r, 300))
@@ -1174,5 +1216,64 @@ describe('CIC Tennis Portal API Integration Suite', () => {
     assert.equal(cleared.data.mollie_configured, false)
     assert.equal(cleared.data.active_payment_config.provider, 'simulation')
     assert.equal(cleared.data.active_payment_config.live, false)
+  })
+
+  it('28. Tikkie: creates a payment request and reconciles only verified-paid webhooks', async () => {
+    const set = await apiReq('/admin/billing-settings', {
+      method: 'PUT',
+      token: managerToken,
+      body: { payment_provider: 'tikkie', tikkie_api_key: 'tikkie-test-api-key', tikkie_sandbox: true },
+    })
+    assert.equal(set.status, 200)
+    assert.equal(set.data.active_payment_config.provider, 'tikkie')
+
+    const inv = await apiReq('/invoices', {
+      method: 'POST',
+      token: managerToken,
+      body: {
+        invoice_number: 'TEST-TIKKIE-1',
+        user_id: '3',
+        amount: 42.5,
+        vat_amount: 7.38,
+        description: 'Tikkie Checkout met een lange omschrijving',
+        status: 'sent',
+        due_date: '2027-04-01',
+      },
+    })
+    const pay = await apiReq(`/invoices/${inv.data.id}/pay`, { method: 'POST', token: traineeToken, body: {} })
+    assert.equal(pay.status, 200, pay.text)
+    assert.equal(pay.data.status, 'redirect')
+    assert.equal(pay.data.provider, 'tikkie')
+    assert.match(pay.data.checkoutUrl, /tikkie\.me\/pay\//)
+
+    // Sandbox app token was fetched with the API key, then sent on the create call.
+    assert.equal(tikkieMock.calls[0], 'POST /sandboxapps key=tikkie-test-api-key token=')
+    assert.equal(tikkieMock.calls[1], 'POST /paymentrequests key=tikkie-test-api-key token=sandbox-app-token')
+    const created = tikkieMock.requests.get(pay.data.externalId)!
+    assert.equal(created.amountInCents, 4250)
+    assert.ok(created.description.length <= 35)
+    assert.ok(created.referenceId.length <= 35)
+
+    // Unpaid request: a (possibly forged) notification must not settle the invoice.
+    const early = await apiReq('/payments/webhook', {
+      method: 'POST',
+      body: { notificationType: 'PAYMENT', paymentRequestToken: pay.data.externalId, paymentToken: 'x' },
+    })
+    assert.equal(early.data.reconciled, false)
+
+    created.paidCents = 4250
+    const wh = await apiReq('/payments/webhook', {
+      method: 'POST',
+      body: { notificationType: 'PAYMENT', paymentRequestToken: pay.data.externalId, paymentToken: 'x' },
+    })
+    assert.equal(wh.data.reconciled, true)
+    assert.equal(wh.data.invoice_id, inv.data.id)
+
+    const reset = await apiReq('/admin/billing-settings', {
+      method: 'PUT',
+      token: managerToken,
+      body: { payment_provider: 'auto', clear_tikkie_key: true },
+    })
+    assert.equal(reset.data.tikkie_configured, false)
   })
 })

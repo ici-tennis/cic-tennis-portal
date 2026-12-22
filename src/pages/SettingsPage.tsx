@@ -60,11 +60,14 @@ export default function SettingsPage() {
   const [kvkNumber, setKvkNumber] = useState('')
   const [vatNumber, setVatNumber] = useState('')
   const [invoiceFooter, setInvoiceFooter] = useState('')
-  const [paymentProvider, setPaymentProvider] = useState<'auto' | 'mollie' | 'stripe' | 'direct'>('auto')
+  const [paymentProvider, setPaymentProvider] = useState<'auto' | 'mollie' | 'stripe' | 'tikkie' | 'direct'>('auto')
   const [emailFrom, setEmailFrom] = useState('')
   const [mollieKeyInput, setMollieKeyInput] = useState('')
   const [stripeKeyInput, setStripeKeyInput] = useState('')
   const [resendKeyInput, setResendKeyInput] = useState('')
+  const [tikkieKeyInput, setTikkieKeyInput] = useState('')
+  const [tikkieTokenInput, setTikkieTokenInput] = useState('')
+  const [tikkieSandbox, setTikkieSandbox] = useState(true)
 
   // Profile state
   const [fullName, setFullName] = useState(user?.full_name || '')
@@ -150,6 +153,7 @@ export default function SettingsPage() {
     setVatNumber(billingSettings.vat_number || '')
     setInvoiceFooter(billingSettings.invoice_footer || '')
     setPaymentProvider(billingSettings.payment_provider || 'auto')
+    setTikkieSandbox(billingSettings.tikkie_sandbox ?? true)
     setEmailFrom(billingSettings.email_from || '')
   }, [billingSettings])
 
@@ -537,7 +541,7 @@ export default function SettingsPage() {
               onSubmit={async (e) => {
                 e.preventDefault()
                 try {
-                  await updateBillingSettings.mutateAsync({
+                  const saved = await updateBillingSettings.mutateAsync({
                     company_name: companyName,
                     company_address: companyAddress,
                     iban: companyIban,
@@ -549,10 +553,16 @@ export default function SettingsPage() {
                     ...(mollieKeyInput.trim() ? { mollie_api_key: mollieKeyInput.trim() } : {}),
                     ...(stripeKeyInput.trim() ? { stripe_secret_key: stripeKeyInput.trim() } : {}),
                     ...(resendKeyInput.trim() ? { resend_api_key: resendKeyInput.trim() } : {}),
+                    ...(tikkieKeyInput.trim() ? { tikkie_api_key: tikkieKeyInput.trim() } : {}),
+                    ...(tikkieTokenInput.trim() ? { tikkie_app_token: tikkieTokenInput.trim() } : {}),
+                    tikkie_sandbox: tikkieSandbox,
                   })
                   setMollieKeyInput('')
                   setStripeKeyInput('')
                   setResendKeyInput('')
+                  setTikkieKeyInput('')
+                  setTikkieTokenInput('')
+                  if (saved.tikkie_webhook_error) toast.error(saved.tikkie_webhook_error)
                   toast.success(t('billingSettings.savedToast'))
                 } catch (err: any) {
                   toast.error(err.message)
@@ -626,11 +636,12 @@ export default function SettingsPage() {
                 <Select
                   label={t('billingSettings.providerMode')}
                   value={paymentProvider}
-                  onChange={(e) => setPaymentProvider(e.target.value as 'auto' | 'mollie' | 'stripe' | 'direct')}
+                  onChange={(e) => setPaymentProvider(e.target.value as 'auto' | 'mollie' | 'stripe' | 'tikkie' | 'direct')}
                   options={[
                     { value: 'auto', label: t('billingSettings.modeAuto') },
                     { value: 'mollie', label: t('billingSettings.modeMollie') },
                     { value: 'stripe', label: t('billingSettings.modeStripe') },
+                    { value: 'tikkie', label: t('billingSettings.modeTikkie') },
                     { value: 'direct', label: t('billingSettings.modeDirect') },
                   ]}
                 />
@@ -695,6 +706,68 @@ export default function SettingsPage() {
                       </button>
                     )}
                   </div>
+                </div>
+
+                <div className="space-y-2 pt-2 border-t border-[var(--color-border)]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2">
+                    <span className="font-medium text-[var(--color-text-secondary)]">Tikkie (ABN AMRO)</span>
+                    <div className="flex gap-2">
+                      {billingSettings?.tikkie_configured && (
+                        <Badge variant={billingSettings.tikkie_webhook_subscribed ? 'success' : 'warning'}>
+                          {billingSettings.tikkie_webhook_subscribed
+                            ? t('billingSettings.tikkieWebhookOk')
+                            : t('billingSettings.tikkieWebhookMissing')}
+                        </Badge>
+                      )}
+                      <Badge variant={billingSettings?.tikkie_configured ? 'success' : 'default'}>
+                        {billingSettings?.tikkie_configured
+                          ? `${t('billingSettings.configured')} (${billingSettings.tikkie_masked})`
+                          : t('billingSettings.notConfigured')}
+                      </Badge>
+                    </div>
+                  </div>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={tikkieSandbox}
+                      onChange={(e) => setTikkieSandbox(e.target.checked)}
+                    />
+                    {t('billingSettings.tikkieSandbox')}
+                  </label>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <Input
+                      type="password"
+                      label={t('billingSettings.tikkieKey')}
+                      value={tikkieKeyInput}
+                      onChange={(e) => setTikkieKeyInput(e.target.value)}
+                      placeholder={billingSettings?.tikkie_configured ? billingSettings.tikkie_masked : 'API key'}
+                    />
+                    {tikkieSandbox ? (
+                      <p className="text-xs text-[var(--color-text-secondary)] self-end pb-2">
+                        {t('billingSettings.tikkieSandboxToken')}
+                      </p>
+                    ) : (
+                      <Input
+                        type="password"
+                        label={t('billingSettings.tikkieAppToken')}
+                        value={tikkieTokenInput}
+                        onChange={(e) => setTikkieTokenInput(e.target.value)}
+                        placeholder={billingSettings?.tikkie_app_token_configured ? '••••••••' : 'App token'}
+                      />
+                    )}
+                  </div>
+                  {billingSettings?.tikkie_configured && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await updateBillingSettings.mutateAsync({ clear_tikkie_key: true })
+                        toast.success(t('billingSettings.savedToast'))
+                      }}
+                      className="inline-flex items-center gap-1 text-xs text-red-500 hover:text-red-600"
+                    >
+                      <Trash2 className="w-3 h-3" /> {t('billingSettings.clearKey')}
+                    </button>
+                  )}
                 </div>
 
                 <div className="p-3 rounded-xl bg-[var(--color-surface-secondary)] border border-[var(--color-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">

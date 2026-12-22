@@ -964,7 +964,7 @@ export function usePaymentConfig() {
   return useQuery({
     queryKey: QK.paymentConfig,
     queryFn: () =>
-      api.get<{ provider: 'mollie' | 'stripe' | 'simulation'; live: boolean; supportedMethods: string[] }>(
+      api.get<{ provider: 'mollie' | 'stripe' | 'tikkie' | 'simulation'; live: boolean; supportedMethods: string[] }>(
         '/payments/config',
       ),
     enabled: session,
@@ -982,7 +982,7 @@ export interface AdminSystemStatus {
     live: boolean
   }
   payments: {
-    provider: 'mollie' | 'stripe' | 'simulation'
+    provider: 'mollie' | 'stripe' | 'tikkie' | 'simulation'
     live: boolean
     supportedMethods: string[]
   }
@@ -1777,7 +1777,7 @@ export interface AcademyProfile {
 }
 
 export interface AdminBillingSettings extends AcademyProfile {
-  payment_provider: 'auto' | 'mollie' | 'stripe' | 'direct'
+  payment_provider: 'auto' | 'mollie' | 'stripe' | 'tikkie' | 'direct'
   email_from: string
   mollie_configured: boolean
   mollie_masked: string
@@ -1785,8 +1785,14 @@ export interface AdminBillingSettings extends AcademyProfile {
   stripe_masked: string
   resend_configured: boolean
   resend_masked: string
+  tikkie_configured: boolean
+  tikkie_masked: string
+  tikkie_app_token_configured: boolean
+  tikkie_sandbox: boolean
+  tikkie_webhook_subscribed: boolean
+  tikkie_webhook_error?: string
   active_payment_config: {
-    provider: 'mollie' | 'stripe' | 'simulation'
+    provider: 'mollie' | 'stripe' | 'tikkie' | 'simulation'
     live: boolean
     supportedMethods: ('sepa' | 'wero' | 'ideal')[]
   }
@@ -1820,7 +1826,7 @@ export function useUpdateBillingSettings() {
       kvk_number?: string
       vat_number?: string
       invoice_footer?: string
-      payment_provider?: 'auto' | 'mollie' | 'stripe' | 'direct'
+      payment_provider?: 'auto' | 'mollie' | 'stripe' | 'tikkie' | 'direct'
       email_from?: string
       mollie_api_key?: string
       stripe_secret_key?: string
@@ -1828,6 +1834,10 @@ export function useUpdateBillingSettings() {
       clear_mollie_key?: boolean
       clear_stripe_key?: boolean
       clear_resend_key?: boolean
+      tikkie_api_key?: string
+      tikkie_app_token?: string
+      tikkie_sandbox?: boolean
+      clear_tikkie_key?: boolean
     }) => api.put<AdminBillingSettings>('/admin/billing-settings', payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: QK.billingSettings })
