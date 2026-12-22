@@ -35,7 +35,15 @@ import {
   isTikkieSandbox,
   subscribeTikkieWebhook,
 } from './payments.js'
-import { buildPain008, isValidCreditorId, isValidIban, normalizeIban } from './sepa.js'
+import {
+  buildMandateDocument,
+  buildPain008,
+  isValidCreditorId,
+  isValidIban,
+  mandateAuthorisation,
+  mandateReference,
+  normalizeIban,
+} from './sepa.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -3167,6 +3175,10 @@ app.get('/api/mandates', requireAuth, (req, res) => {
     status: r.status,
     created_at: r.created_at,
     approved_at: r.approved_at,
+    reference: mandateReference(r.id),
+    place: r.place || undefined,
+    consent_at: r.consent_at || undefined,
+    consent_text: r.consent_text || undefined,
     user: r.user_name
       ? {
           id: r.user_id,
@@ -3181,32 +3193,86 @@ app.get('/api/mandates', requireAuth, (req, res) => {
   res.json(result)
 })
 
-app.post('/api/mandates', requireAuth, (req, res) => {
-  const m = req.body
-  const targetUserId = isManagerRole(req.user!.role) && m.user_id ? String(m.user_id) : req.user!.id
-  if (!m.iban || !m.account_holder) {
-    return res.status(400).json({ error: 'IBAN and account holder are required' })
+function mandateCreditor() {
+  const s = getAllAcademySettings()
+  return {
+    creditor_name: s.company_name || 'CIC Tennis Academy',
+    creditor_address: s.company_address || '',
+    creditor_id: s.sepa_creditor_id || '',
   }
+}
+
+// What the member sees before agreeing; the same text is stored with the consent.
+app.get('/api/mandates/terms', requireAuth, (_req, res) => {
+  const c = mandateCreditor()
+  res.json({ ...c, authorisation: mandateAuthorisation(c.creditor_name), ready: isValidCreditorId(c.creditor_id) })
+})
+
+// A member gives a recurring SEPA mandate online, for their own account only:
+// the consent must come from the debtor, so nobody can sign for someone else.
+app.post('/api/mandates', requireAuth, (req, res) => {
+  const m = req.body || {}
+  if (m.user_id && String(m.user_id) !== req.user!.id) {
+    return res.status(400).json({ error: 'A mandate can only be given by the member themselves' })
+  }
+  const holder = typeof m.account_holder === 'string' ? m.account_holder.trim() : ''
+  const place = typeof m.place === 'string' ? m.place.trim() : ''
+  if (!m.iban || !holder || !place) return res.status(400).json({ error: 'IBAN, account holder and place are required' })
   if (!isValidIban(m.iban)) return res.status(400).json({ error: 'Invalid IBAN' })
-  const id = m.id || crypto.randomUUID()
-  db.prepare(
-    `INSERT INTO sepa_mandates (id, user_id, iban, account_holder, status, approved_at)
-     VALUES (?, ?, ?, ?, 'pending', NULL)`,
-  ).run(id, targetUserId, normalizeIban(m.iban), String(m.account_holder).trim())
+  if (m.consent !== true) return res.status(400).json({ error: 'Consent is required' })
+  const c = mandateCreditor()
+  if (!isValidCreditorId(c.creditor_id)) return res.status(400).json({ error: 'Direct debit is not set up yet' })
+
+  const id = crypto.randomUUID()
+  const now = new Date().toISOString()
+  const doc = buildMandateDocument({
+    creditorName: c.creditor_name,
+    creditorAddress: c.creditor_address,
+    creditorId: c.creditor_id,
+    reference: mandateReference(id),
+    debtorName: holder,
+    debtorIban: m.iban,
+    place,
+    signedAt: now,
+  })
+  db.transaction(() => {
+    // One mandate per member: a new one replaces the old.
+    db.prepare("UPDATE sepa_mandates SET status = 'cancelled' WHERE user_id = ? AND status != 'cancelled'").run(req.user!.id)
+    db.prepare(
+      `INSERT INTO sepa_mandates (id, user_id, iban, account_holder, status, approved_at, place, consent_text, consent_at, consent_ip, consent_user_id)
+       VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)`,
+    ).run(id, req.user!.id, normalizeIban(m.iban), holder, now, place, doc, now, req.ip || '', req.user!.id)
+    recordAudit(req.user, 'sepa_mandate_signed', 'sepa_mandate', id, mandateReference(id))
+  })()
+
+  const u = db.prepare('SELECT email, full_name FROM users WHERE id = ?').get(req.user!.id) as
+    | { email: string; full_name: string }
+    | undefined
+  if (u?.email) {
+    sendEmail({
+      to: u.email,
+      subject: `${c.creditor_name} — Bevestiging SEPA-machtiging ${mandateReference(id)}`,
+      html: `<p>Beste ${u.full_name},</p><p>Hierbij de bevestiging van je doorlopende SEPA-machtiging:</p><pre style="font-family:inherit;white-space:pre-wrap">${doc
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')}</pre>`,
+      text: doc,
+    }).catch(() => {})
+  }
   res.status(201).json(db.prepare('SELECT * FROM sepa_mandates WHERE id = ?').get(id))
 })
 
-app.put('/api/mandates/:id', requireAuth, requireRole('manager', 'owner'), (req, res) => {
-  if (req.body?.iban !== undefined) {
-    if (!isValidIban(req.body.iban)) return res.status(400).json({ error: 'Invalid IBAN' })
-    req.body.iban = normalizeIban(req.body.iban)
+// The member (or a manager) withdraws a mandate; it is never collected again.
+app.post('/api/mandates/:id/revoke', requireAuth, (req, res) => {
+  const m = db.prepare('SELECT id, user_id FROM sepa_mandates WHERE id = ?').get(String(req.params.id)) as
+    | { id: string; user_id: string }
+    | undefined
+  if (!m) return res.status(404).json({ error: 'Mandate not found' })
+  if (m.user_id !== req.user!.id && !isManagerRole(req.user!.role)) {
+    return res.status(403).json({ error: 'Insufficient permissions' })
   }
-  const upd = buildSafeUpdate(req.body, ['iban', 'account_holder', 'status', 'approved_at'])
-  if (!upd) return res.status(400).json({ error: 'No valid fields to update' })
-  db.prepare(`UPDATE sepa_mandates SET ${upd.sets} WHERE id = ?`).run(...upd.values, req.params.id)
-  const updated = db.prepare('SELECT * FROM sepa_mandates WHERE id = ?').get(req.params.id)
-  if (!updated) return res.status(404).json({ error: 'Mandate not found' })
-  res.json(updated)
+  db.prepare("UPDATE sepa_mandates SET status = 'cancelled' WHERE id = ?").run(m.id)
+  recordAudit(req.user, 'sepa_mandate_revoked', 'sepa_mandate', m.id)
+  res.json(db.prepare('SELECT * FROM sepa_mandates WHERE id = ?').get(m.id))
 })
 
 // ─── SEPA INCASSO BATCHES ────────────────────────────────────────────────────
@@ -3218,10 +3284,10 @@ function collectibleInvoices() {
   return db
     .prepare(
       `SELECT i.id, i.invoice_number, i.amount, i.description,
-              m.id AS mandate_id, m.iban, m.account_holder, m.created_at AS mandate_created_at, m.first_collected_at
+              m.id AS mandate_id, m.iban, m.account_holder, m.consent_at AS mandate_signed_at, m.first_collected_at
        FROM invoices i
        JOIN sepa_mandates m ON m.id = (
-         SELECT id FROM sepa_mandates WHERE user_id = i.user_id AND status = 'active'
+         SELECT id FROM sepa_mandates WHERE user_id = i.user_id AND status = 'active' AND consent_at IS NOT NULL
          ORDER BY COALESCE(approved_at, created_at) DESC LIMIT 1)
        WHERE i.status IN ('sent', 'overdue') AND i.sepa_batch_id IS NULL AND i.amount > 0
        ORDER BY i.created_at`,
@@ -3234,7 +3300,7 @@ function collectibleInvoices() {
     mandate_id: string
     iban: string
     account_holder: string
-    mandate_created_at: string
+    mandate_signed_at: string
     first_collected_at: string | null
   }[]
 }
@@ -3277,8 +3343,8 @@ app.post('/api/sepa/batches', requireAuth, requireRole('manager', 'owner'), (req
     transactions: usable.map((r) => ({
       endToEndId: r.invoice_number,
       amount: Number(r.amount),
-      mandateId: r.mandate_id.replace(/-/g, ''),
-      mandateSignedOn: r.mandate_created_at.slice(0, 10),
+      mandateId: mandateReference(r.mandate_id),
+      mandateSignedOn: r.mandate_signed_at.slice(0, 10),
       sequence: r.first_collected_at ? 'RCUR' : 'FRST',
       debtorName: r.account_holder,
       debtorIban: r.iban,

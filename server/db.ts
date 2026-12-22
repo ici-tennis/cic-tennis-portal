@@ -610,6 +610,12 @@ export function initializeDatabase() {
   ensureColumn('invoices', 'sepa_batch_id', 'TEXT')
   // Set when a mandate's first collection is confirmed: later ones are RCUR instead of FRST.
   ensureColumn('sepa_mandates', 'first_collected_at', 'TEXT')
+  // Evidence of the debtor's consent: the exact mandate text, when, from where, by whom.
+  ensureColumn('sepa_mandates', 'place', 'TEXT')
+  ensureColumn('sepa_mandates', 'consent_text', 'TEXT')
+  ensureColumn('sepa_mandates', 'consent_at', 'TEXT')
+  ensureColumn('sepa_mandates', 'consent_ip', 'TEXT')
+  ensureColumn('sepa_mandates', 'consent_user_id', 'TEXT')
   if (ensureColumn('clubs', 'sort_order', 'INTEGER NOT NULL DEFAULT 0')) seedClubOrder()
   addClubOnce('club-heb-durf', 'T.V. Heb Durf', 'Sportpark 9, 1121 MS Landsmeer', 'heb durf', 'anonymus')
 

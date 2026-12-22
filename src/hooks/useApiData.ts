@@ -316,6 +316,18 @@ export function useSepaBatchMutations() {
   }
 }
 
+export function useMandateTerms(enabled = true) {
+  const { session } = useAuth()
+  return useQuery({
+    queryKey: ['mandateTerms'],
+    queryFn: () =>
+      api.get<{ creditor_name: string; creditor_address: string; creditor_id: string; authorisation: string; ready: boolean }>(
+        '/mandates/terms',
+      ),
+    enabled: session && enabled,
+  })
+}
+
 export function usePayouts() {
   const { session } = useAuth()
   return useQuery({
@@ -620,13 +632,12 @@ export function useBillingMutations() {
       onSuccess: () => qc.invalidateQueries({ queryKey: QK.transactions }),
     }),
     createMandate: useMutation({
-      mutationFn: (payload: { iban: string; account_holder: string; user_id?: string }) =>
+      mutationFn: (payload: { iban: string; account_holder: string; place: string; consent: true }) =>
         api.post<SepaMandate>('/mandates', payload),
       onSuccess: () => qc.invalidateQueries({ queryKey: QK.mandates }),
     }),
-    updateMandate: useMutation({
-      mutationFn: ({ id, data }: { id: string; data: Partial<SepaMandate> }) =>
-        api.put<SepaMandate>(`/mandates/${id}`, data),
+    revokeMandate: useMutation({
+      mutationFn: (id: string) => api.post<SepaMandate>(`/mandates/${id}/revoke`, {}),
       onSuccess: () => qc.invalidateQueries({ queryKey: QK.mandates }),
     }),
     createPayout: useMutation({

@@ -121,3 +121,51 @@ ${pmtInf}
 </Document>
 `
 }
+
+// ─── Mandate (machtiging) ────────────────────────────────────────────────────
+
+/** Mandate reference (kenmerk machtiging) as sent in pain.008 MndtId. */
+export const mandateReference = (mandateId: string) => mandateId.replace(/-/g, '').toUpperCase()
+
+/** Standard Dutch SEPA authorisation text for a recurring (doorlopende) Core mandate. */
+export function mandateAuthorisation(creditorName: string): string {
+  return (
+    `Door het geven van deze machtiging geeft u toestemming aan ${creditorName} om doorlopende ` +
+    `incasso-opdrachten te sturen naar uw bank om een bedrag van uw rekening af te schrijven en aan uw bank ` +
+    `om doorlopend een bedrag van uw rekening af te schrijven overeenkomstig de opdracht van ${creditorName}. ` +
+    `Als u het niet eens bent met deze afschrijving kunt u deze laten terugboeken. Neem hiervoor binnen ` +
+    `8 weken na afschrijving contact op met uw bank. Vraag uw bank naar de voorwaarden.`
+  )
+}
+
+export interface MandateDocInput {
+  creditorName: string
+  creditorAddress: string
+  creditorId: string
+  reference: string
+  debtorName: string
+  debtorIban: string
+  place: string
+  signedAt: string // ISO timestamp
+}
+
+/** The full mandate as the debtor agreed to it; stored verbatim as evidence. */
+export function buildMandateDocument(m: MandateDocInput): string {
+  return [
+    'DOORLOPENDE SEPA-MACHTIGING',
+    '',
+    `Naam incassant: ${m.creditorName}`,
+    `Adres incassant: ${m.creditorAddress || '-'}`,
+    `Incassant-ID: ${m.creditorId}`,
+    `Kenmerk machtiging: ${m.reference}`,
+    `Reden betaling: lessen, pakketten en overige facturen van ${m.creditorName}`,
+    '',
+    mandateAuthorisation(m.creditorName),
+    '',
+    `Naam rekeninghouder: ${m.debtorName}`,
+    `IBAN: ${normalizeIban(m.debtorIban)}`,
+    `Plaats: ${m.place}`,
+    `Datum: ${m.signedAt.slice(0, 10)}`,
+    `Akkoord gegeven: online, ${m.signedAt}`,
+  ].join('\n')
+}
