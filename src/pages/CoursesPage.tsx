@@ -5,7 +5,7 @@ import { useToast } from '../contexts/ToastContext'
 import { isManager, formatCurrency } from '../lib/utils'
 import { DaySelector } from '../components/DaySelector'
 import { Dialog, Button, Input, Select, Textarea, Badge } from '../components/ui'
-import { Plus, Edit2, Trash2, ShoppingCart, BookOpen, Clock, Calendar, Crown, Loader2, Tag } from 'lucide-react'
+import { Plus, Edit2, Trash2, ShoppingCart, BookOpen, Clock, Calendar, Crown, Loader2, Tag, Users, MapPin, Home, Hash, CalendarDays, User } from 'lucide-react'
 import {
   useClubs,
   usePackageMutations,
@@ -14,12 +14,45 @@ import {
   usePromoCodes,
   usePromoMutations,
 } from '../hooks/useApiData'
-import type { Package, PackageType, VIPTier, PaymentMethod } from '../types'
+import type { Package, VIPTier, PaymentMethod } from '../types'
 
 const TIER_RANK: Record<string, number> = { standard: 0, bronze: 1, silver: 2, gold: 3 }
 
+const EMPTY_FORM = {
+  name: '',
+  description: '',
+  age_group: '' as '' | 'youth' | 'adult',
+  lesson_hours: '',
+  group_size: '',
+  weeks: '',
+  club_id: '',
+  location: '',
+  court_type: '' as '' | 'indoor' | 'outdoor',
+  course_code: '',
+  available_days: [] as string[],
+  lesson_time: '',
+  price: '',
+  private_lesson: false,
+  duo_lesson: false,
+  vip_tier_required: '',
+  vip_tier_upgrade: '',
+  no_membership: false,
+}
+
+/** Minuten → uren als tekst met komma (90 → "1,5"). 0/leeg → "". */
+function minutesToHours(min?: number | null): string {
+  if (!min) return ''
+  return String(Math.round((min / 60) * 100) / 100).replace('.', ',')
+}
+
+/** "1,5" / "1.5" → 90 minuten. Leeg of ongeldig → 0. */
+function hoursToMinutes(v: string): number {
+  const n = parseFloat(v.replace(',', '.'))
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 60) : 0
+}
+
 export default function CoursesPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { user } = useAuth()
   const toast = useToast()
   const { data: packages = [] } = usePackages()
@@ -58,20 +91,7 @@ export default function CoursesPage() {
       ? packages
       : packages.filter((p) => !p.club_id || userClubIds.includes(p.club_id))
 
-  const [form, setForm] = useState({
-    name: '',
-    description: '',
-    price: '',
-    lessons: '',
-    validity_days: '',
-    lesson_duration: '60',
-    available_days: [] as string[],
-    package_type: 'one_time' as PackageType,
-    vip_tier_required: '',
-    vip_tier_upgrade: '',
-    club_id: '',
-    no_membership: false,
-  })
+  const [form, setForm] = useState({ ...EMPTY_FORM })
 
   const handlePurchase = async (pkg: Package, method: PaymentMethod) => {
     if (!user) return
@@ -98,20 +118,7 @@ export default function CoursesPage() {
 
   const openCreate = () => {
     setEditing(null)
-    setForm({
-      name: '',
-      description: '',
-      price: '',
-      lessons: '',
-      validity_days: '',
-      lesson_duration: '60',
-      available_days: [],
-      package_type: 'one_time',
-      vip_tier_required: '',
-      vip_tier_upgrade: '',
-      club_id: '',
-      no_membership: false,
-    })
+    setForm({ ...EMPTY_FORM })
     setDialogOpen(true)
   }
 
@@ -119,16 +126,22 @@ export default function CoursesPage() {
     setEditing(pkg)
     setForm({
       name: pkg.name,
-      description: pkg.description,
+      description: pkg.description || '',
+      age_group: pkg.age_group || '',
+      lesson_hours: minutesToHours(pkg.lesson_duration),
+      group_size: pkg.group_size || '',
+      weeks: pkg.weeks ? String(pkg.weeks) : '',
+      club_id: pkg.club_id || '',
+      location: pkg.location || '',
+      court_type: pkg.court_type || '',
+      course_code: pkg.course_code || '',
+      available_days: pkg.available_days || [],
+      lesson_time: pkg.lesson_time || '',
       price: String(pkg.price),
-      lessons: String(pkg.lessons),
-      validity_days: String(pkg.validity_days),
-      lesson_duration: String(pkg.lesson_duration),
-      available_days: pkg.available_days,
-      package_type: pkg.package_type,
+      private_lesson: Boolean(pkg.private_lesson),
+      duo_lesson: Boolean(pkg.duo_lesson),
       vip_tier_required: pkg.vip_tier_required || '',
       vip_tier_upgrade: pkg.vip_tier_upgrade || '',
-      club_id: pkg.club_id || '',
       no_membership: Boolean(pkg.no_membership),
     })
     setDialogOpen(true)
@@ -179,7 +192,7 @@ export default function CoursesPage() {
                       <h3 className="text-lg font-bold">{pkg.name}</h3>
                       {pkg.club_id && <p className="text-xs opacity-80 mt-0.5">{clubs.find((c) => c.id === pkg.club_id)?.name}</p>}
                       <p className="text-3xl font-bold mt-1">{formatCurrency(pkg.price)}</p>
-                      {pkg.package_type === 'recurring' && <p className="text-xs opacity-80 mt-0.5">/ {t('courses.month')}</p>}
+                      <p className="text-xs opacity-80 mt-0.5">{t('courses.perPerson')}</p>
                     </div>
                     {pkg.vip_tier_upgrade && (
                       <div className="bg-white/20 rounded-full px-2.5 py-1 text-xs font-medium flex items-center gap-1">
@@ -190,26 +203,41 @@ export default function CoursesPage() {
                 </div>
 
                 <div className="p-5 flex-1 flex flex-col">
-                  <p className="text-sm text-[var(--color-text-secondary)] mb-4">{pkg.description}</p>
+                  {pkg.description && <p className="text-sm text-[var(--color-text-secondary)] mb-4">{pkg.description}</p>}
 
                   <div className="space-y-2.5 mb-5 flex-1">
-                    <div className="flex items-center gap-2 text-sm">
-                      <BookOpen className="w-4 h-4 text-primary-500" />
-                      <span>{pkg.lessons} {t('courses.lessons')}</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-sm">
-                      <Clock className="w-4 h-4 text-primary-500" />
-                      <span>{pkg.lesson_duration} {t('courses.minutes')} {t('courses.perLesson')}</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-sm">
-                      <Calendar className="w-4 h-4 text-primary-500" />
-                      <span>{pkg.validity_days} {t('courses.days')} {t('courses.valid')}</span>
-                    </div>
-                    <div className="flex flex-wrap gap-1 mt-2">
-                      {pkg.available_days.map((day) => (
-                        <span key={day} className="px-2 py-0.5 rounded bg-[var(--color-surface-tertiary)] text-xs font-medium">{day}</span>
-                      ))}
-                    </div>
+                    {(pkg.private_lesson || pkg.duo_lesson) && (
+                      <div className="flex flex-wrap gap-1">
+                        {pkg.private_lesson && <span className="px-2 py-0.5 rounded bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300 text-xs font-medium">{t('courses.privateLesson')}</span>}
+                        {pkg.duo_lesson && <span className="px-2 py-0.5 rounded bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300 text-xs font-medium">{t('courses.duoLesson')}</span>}
+                      </div>
+                    )}
+                    {pkg.age_group && (
+                      <div className="flex items-center gap-2 text-sm"><User className="w-4 h-4 text-primary-500" /><span>{t(pkg.age_group === 'youth' ? 'courses.youth' : 'courses.adult')}</span></div>
+                    )}
+                    {pkg.weeks ? (
+                      <div className="flex items-center gap-2 text-sm"><Calendar className="w-4 h-4 text-primary-500" /><span>{pkg.weeks} {t('courses.weeksUnit')}</span></div>
+                    ) : pkg.lessons > 0 ? (
+                      <div className="flex items-center gap-2 text-sm"><BookOpen className="w-4 h-4 text-primary-500" /><span>{pkg.lessons} {t('courses.lessons')}</span></div>
+                    ) : null}
+                    {pkg.lesson_duration > 0 && (
+                      <div className="flex items-center gap-2 text-sm"><Clock className="w-4 h-4 text-primary-500" /><span>{i18n.language?.startsWith('en') ? minutesToHours(pkg.lesson_duration).replace(',', '.') : minutesToHours(pkg.lesson_duration)} {t('courses.hour', { count: pkg.lesson_duration / 60 })} {t('courses.perLesson')}</span></div>
+                    )}
+                    {(pkg.available_days?.length > 0 || pkg.lesson_time) && (
+                      <div className="flex items-center gap-2 text-sm"><CalendarDays className="w-4 h-4 text-primary-500" /><span>{[pkg.available_days?.join(', '), pkg.lesson_time].filter(Boolean).join(' · ')}</span></div>
+                    )}
+                    {pkg.group_size && (
+                      <div className="flex items-center gap-2 text-sm"><Users className="w-4 h-4 text-primary-500" /><span>{t('courses.groupSize')}: {pkg.group_size}</span></div>
+                    )}
+                    {pkg.location && (
+                      <div className="flex items-center gap-2 text-sm"><MapPin className="w-4 h-4 text-primary-500" /><span>{pkg.location}</span></div>
+                    )}
+                    {pkg.court_type && (
+                      <div className="flex items-center gap-2 text-sm"><Home className="w-4 h-4 text-primary-500" /><span>{t(pkg.court_type === 'indoor' ? 'courses.indoor' : 'courses.outdoor')}</span></div>
+                    )}
+                    {pkg.course_code && (
+                      <div className="flex items-center gap-2 text-sm"><Hash className="w-4 h-4 text-primary-500" /><span>{t('courses.courseCode')}: {pkg.course_code}</span></div>
+                    )}
                     {pkg.no_membership && (
                       <div className="inline-flex items-center px-2 py-0.5 rounded bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300 text-xs font-medium mt-2">{t('courses.noMembership')}</div>
                     )}
@@ -256,19 +284,30 @@ export default function CoursesPage() {
         <form
           onSubmit={async (e) => {
             e.preventDefault()
+            const weeks = parseInt(form.weeks, 10) || null
             const payload: Partial<Package> = {
               name: form.name,
               description: form.description,
-              price: parseFloat(form.price) || 0,
-              lessons: parseInt(form.lessons, 10) || 0,
-              validity_days: parseInt(form.validity_days, 10) || 0,
-              lesson_duration: parseInt(form.lesson_duration, 10) || 60,
+              age_group: form.age_group || null,
+              lesson_duration: hoursToMinutes(form.lesson_hours),
+              group_size: form.group_size.trim() || null,
+              weeks,
+              club_id: form.club_id || undefined,
+              location: form.location.trim() || null,
+              court_type: form.court_type || null,
+              course_code: form.course_code.trim() || null,
               available_days: form.available_days,
+              lesson_time: form.lesson_time.trim() || null,
+              price: parseFloat(form.price.replace(',', '.')) || 0,
+              private_lesson: form.private_lesson,
+              duo_lesson: form.duo_lesson,
+              // Geen geldigheid of abonnementen meer: altijd eenmalig, 1 jaar te gebruiken.
+              lessons: weeks ?? editing?.lessons ?? 0,
+              validity_days: editing?.validity_days || 365,
+              package_type: 'one_time',
               available_times: editing?.available_times || [],
-              package_type: form.package_type,
               vip_tier_required: (form.vip_tier_required || undefined) as VIPTier | undefined,
               vip_tier_upgrade: (form.vip_tier_upgrade || undefined) as VIPTier | undefined,
-              club_id: form.club_id || undefined,
               no_membership: form.no_membership,
               active: true,
             }
@@ -287,21 +326,49 @@ export default function CoursesPage() {
           }}
           className="space-y-4"
         >
-          <Input label={t('common.name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-          <Textarea label={t('common.description')} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-          <Select label={t('courses.club', 'Club')} value={form.club_id} onChange={(e) => setForm({ ...form, club_id: e.target.value })} options={[{ value: '', label: t('common.selectClub', 'Selecteer club') }, ...clubs.map((c) => ({ value: c.id, label: c.name }))]} />
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-            <Input label={`${t('courses.price')} (€)`} type="number" min="1" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required />
-            <Input label={t('courses.lessons')} type="number" min="1" value={form.lessons} onChange={(e) => setForm({ ...form, lessons: e.target.value })} required />
-            <Input label={`${t('courses.validity')} (${t('courses.days')})`} type="number" min="1" value={form.validity_days} onChange={(e) => setForm({ ...form, validity_days: e.target.value })} required />
+          <p className="text-xs text-[var(--color-text-tertiary)]">{t('courses.emptyHidden')}</p>
+          {/* 1. Naam */}
+          <Input label={t('courses.courseName')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+          {/* 2. Jeugd / volwassenen */}
+          <Select label={t('courses.ageGroup')} value={form.age_group} onChange={(e) => setForm({ ...form, age_group: e.target.value as typeof form.age_group })} options={[{ value: '', label: t('courses.notSet') }, { value: 'youth', label: t('courses.youth') }, { value: 'adult', label: t('courses.adult') }]} />
+          {/* 3. Beschrijving */}
+          <Textarea label={t('courses.courseDescription')} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+          {/* Privéles / duoles */}
+          <div className="flex flex-wrap gap-3">
+            <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-[var(--color-border)] cursor-pointer text-sm">
+              <input type="checkbox" className="w-4 h-4 accent-primary-500" checked={form.private_lesson} onChange={(e) => setForm({ ...form, private_lesson: e.target.checked })} />
+              {t('courses.privateLesson')}
+            </label>
+            <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-[var(--color-border)] cursor-pointer text-sm">
+              <input type="checkbox" className="w-4 h-4 accent-primary-500" checked={form.duo_lesson} onChange={(e) => setForm({ ...form, duo_lesson: e.target.checked })} />
+              {t('courses.duoLesson')}
+            </label>
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <Select label={`${t('courses.lessonDuration')} (min)`} value={form.lesson_duration} onChange={(e) => setForm({ ...form, lesson_duration: e.target.value })} options={[{ value: '30', label: '30' }, { value: '60', label: '60' }, { value: '90', label: '90' }, { value: '120', label: '120' }]} />
-            <Select label={t('courses.packageType')} value={form.package_type} onChange={(e) => setForm({ ...form, package_type: e.target.value as 'one_time' | 'recurring' })} options={[{ value: 'one_time', label: t('courses.oneTime') }, { value: 'recurring', label: t('courses.recurring') }]} />
+          {/* 4. Lesduur, groepsgrootte, 5. aantal weken */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <Input label={t('courses.lessonDurationHours')} inputMode="decimal" placeholder={t('courses.lessonDurationHint')} value={form.lesson_hours} onChange={(e) => setForm({ ...form, lesson_hours: e.target.value })} />
+            <Input label={t('courses.groupSize')} placeholder={t('courses.groupSizeHint')} value={form.group_size} onChange={(e) => setForm({ ...form, group_size: e.target.value })} />
+            <Input label={t('courses.weeks')} type="number" min="1" value={form.weeks} onChange={(e) => setForm({ ...form, weeks: e.target.value })} />
           </div>
+          {/* Club en locatie */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Select label={t('courses.club', 'Club')} value={form.club_id} onChange={(e) => setForm({ ...form, club_id: e.target.value })} options={[{ value: '', label: t('common.selectClub', 'Selecteer club') }, ...clubs.map((c) => ({ value: c.id, label: c.name }))]} />
+            <Input label={t('courses.location')} placeholder={t('courses.locationHint')} value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
+          </div>
+          {/* 6. Binnen/buiten, 7. cursuscode */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Select label={t('courses.courtType')} value={form.court_type} onChange={(e) => setForm({ ...form, court_type: e.target.value as typeof form.court_type })} options={[{ value: '', label: t('courses.notSet') }, { value: 'outdoor', label: t('courses.outdoor') }, { value: 'indoor', label: t('courses.indoor') }]} />
+            <Input label={t('courses.courseCode')} value={form.course_code} onChange={(e) => setForm({ ...form, course_code: e.target.value })} />
+          </div>
+          {/* 8. Dagen en tijdstip */}
           <div>
-            <label className="block text-sm font-medium text-[var(--color-text-secondary)] mb-2">{t('courses.availableDays')}</label>
+            <label className="block text-sm font-medium text-[var(--color-text-secondary)] mb-2">{t('courses.lessonDays')}</label>
             <DaySelector selected={form.available_days} onChange={(days) => setForm({ ...form, available_days: days })} />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input label={t('courses.lessonTime')} placeholder={t('courses.lessonTimeHint')} value={form.lesson_time} onChange={(e) => setForm({ ...form, lesson_time: e.target.value })} />
+            {/* 9. Kosten per persoon */}
+            <Input label={`${t('courses.pricePerPerson')} (€)`} inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <Select label={t('courses.vipRequired')} value={form.vip_tier_required} onChange={(e) => setForm({ ...form, vip_tier_required: e.target.value })} options={[{ value: '', label: t('common.none') }, { value: 'bronze', label: 'Bronze' }, { value: 'silver', label: 'Silver' }, { value: 'gold', label: 'Gold' }]} />

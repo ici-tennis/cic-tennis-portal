@@ -45,7 +45,11 @@
       packages: 'Lesson packages', events: 'Experiences & events', trial: 'Book a trial',
       lessons: function (n) { return n + (n === 1 ? ' lesson' : ' lessons'); },
       unlimited: 'Unlimited lessons', valid: function (d) { return 'valid ' + d + ' days'; },
-      min: 'min', perMonth: '/ month', free: 'Free', request: 'Request', signup: 'Sign up', full: 'Full',
+      min: 'min', perMonth: '/ month', free: 'Free',
+      perPerson: 'per person', youth: 'Juniors (up to 17)', adult: 'Adults (18+)', privateL: 'Private lesson', duoL: 'Duo lesson',
+      weeks: function (n) { return n + (n === 1 ? ' week' : ' weeks'); }, hours: function (h) { return h + (h === '1' ? ' hour' : ' hours') + ' per lesson'; },
+      group: function (g) { return 'Group size ' + g; }, indoor: 'Indoor court', outdoor: 'Outdoor court', code: function (c) { return 'Course code ' + c; },
+      dayNames: { Ma: 'Mon', Di: 'Tue', Wo: 'Wed', Do: 'Thu', Vr: 'Fri', Za: 'Sat', Zo: 'Sun' }, request: 'Request', signup: 'Sign up', full: 'Full',
       spots: function (n) { return n + (n === 1 ? ' spot left' : ' spots left'); }, junior: 'Juniors',
       emptyPackages: 'No lesson packages available right now.', emptyEvents: 'No upcoming events right now.',
       emptyClubEvents: 'No upcoming events at this club right now.',
@@ -67,7 +71,11 @@
       packages: 'Lespakketten', events: 'Experiences & events', trial: 'Boek een proefles',
       lessons: function (n) { return n + (n === 1 ? ' les' : ' lessen'); },
       unlimited: 'Onbeperkt lessen', valid: function (d) { return d + ' dagen geldig'; },
-      min: 'min', perMonth: '/ maand', free: 'Gratis', request: 'Aanvragen', signup: 'Aanmelden', full: 'Vol',
+      min: 'min', perMonth: '/ maand', free: 'Gratis',
+      perPerson: 'per persoon', youth: 'Jeugd (t/m 17 jaar)', adult: 'Volwassenen (18+)', privateL: 'Privéles', duoL: 'Duoles',
+      weeks: function (n) { return n + (n === 1 ? ' week' : ' weken'); }, hours: function (h) { return h + ' uur per les'; },
+      group: function (g) { return 'Groepsgrootte ' + g; }, indoor: 'Binnenbaan', outdoor: 'Buitenbaan', code: function (c) { return 'Cursuscode ' + c; },
+      dayNames: null, request: 'Aanvragen', signup: 'Aanmelden', full: 'Vol',
       spots: function (n) { return 'Nog ' + n + (n === 1 ? ' plek' : ' plekken'); }, junior: 'Jeugd',
       emptyPackages: 'Er zijn nu geen lespakketten beschikbaar.', emptyEvents: 'Er zijn nu geen aankomende events.',
       emptyClubEvents: 'Er zijn nu geen aankomende events bij deze vereniging.',
@@ -198,8 +206,10 @@
   Widget.prototype.load = function () {
     var self = this;
     var jobs = [];
-    if (this.kind === 'packages') jobs.push(fetchJson(this.api + '/api/public/packages' + this.qs()).then(function (d) { self.data = d; }));
-    if (this.kind === 'packages' && (this.grouped() || this.picking())) jobs.push(fetchJson(this.api + '/api/public/clubs').then(function (d) { self.clubs = d; }));
+    if (this.kind === 'packages') {
+      jobs.push(fetchJson(this.api + '/api/public/packages' + this.qs()).then(function (d) { self.data = d; }));
+      if (this.grouped() || this.picking()) jobs.push(fetchJson(this.api + '/api/public/clubs').then(function (d) { self.clubs = d; }));
+    }
     else if (this.kind === 'events') jobs.push(fetchJson(this.api + '/api/public/events' + this.qs()).then(function (d) { self.data = d; }));
     else if (this.kind === 'trial') jobs.push(fetchJson(this.api + '/api/public/clubs').then(function (d) { self.clubs = d; self.data = []; }));
     else { this.body.appendChild(h('p', { class: 'note', text: 'Unknown widget: ' + this.kind })); return; }
@@ -332,16 +342,33 @@
   };
   Widget.prototype.packageCard = function (p, t, l, inClub) {
     var self = this;
+    // Alleen tonen wat in het portaal is ingevuld of aangevinkt.
     var facts = [];
-    facts.push(p.lessons >= 99 ? t.unlimited : t.lessons(p.lessons));
-    if (p.lesson_duration) facts.push(p.lesson_duration + ' ' + t.min);
-    if (p.validity_days && p.package_type !== 'recurring') facts.push(t.valid(p.validity_days));
-    if (p.club_name && !inClub) facts.push(p.club_name);
+    if (p.private_lesson) facts.push(t.privateL);
+    if (p.duo_lesson) facts.push(t.duoL);
+    if (p.age_group === 'youth') facts.push(t.youth);
+    if (p.age_group === 'adult') facts.push(t.adult);
+    if (p.weeks) facts.push(t.weeks(p.weeks));
+    else if (p.lessons > 0) facts.push(p.lessons >= 99 ? t.unlimited : t.lessons(p.lessons));
+    if (p.lesson_duration > 0) {
+      var hrs = String(Math.round(p.lesson_duration / 60 * 100) / 100);
+      facts.push(t.hours(l === 'nl' ? hrs.replace('.', ',') : hrs));
+    }
+    var days = (p.available_days || []).map(function (d) { return t.dayNames ? (t.dayNames[d] || d) : d; }).join(', ');
+    var when = [days, p.lesson_time].filter(Boolean).join(' · ');
+    if (when) facts.push(when);
+    if (p.group_size) facts.push(t.group(p.group_size));
+    if (p.location) facts.push(p.location);
+    else if (p.club_name && !inClub) facts.push(p.club_name);
+    if (p.location && p.club_name && !inClub) facts.push(p.club_name);
+    if (p.court_type === 'indoor') facts.push(t.indoor);
+    if (p.court_type === 'outdoor') facts.push(t.outdoor);
+    if (p.course_code) facts.push(t.code(p.course_code));
     return h('article', { class: 'card' }, [
       h('h3', { text: p.name }),
-      h('p', { class: 'price' }, [money(p.price, l), p.package_type === 'recurring' ? h('small', { text: t.perMonth }) : null]),
+      h('p', { class: 'price' }, [money(p.price, l), h('small', { text: ' ' + t.perPerson })]),
       p.description ? h('p', { class: 'desc', text: p.description }) : null,
-      h('ul', { class: 'facts' }, facts.map(function (f) { return h('li', { text: f }); })),
+      facts.length ? h('ul', { class: 'facts' }, facts.map(function (f) { return h('li', { text: f }); })) : null,
       h('button', { class: 'btn', type: 'button', text: t.request, onclick: function () { self.openForm('package', p.id, p.name, p.club_id); } })
     ]);
   };
