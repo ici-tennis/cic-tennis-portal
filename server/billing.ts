@@ -75,6 +75,43 @@ export const vatFromGross = (gross: number, ratePct: number) => cents(gross - gr
 /** VAT to add on top of a price without VAT. */
 export const vatOnNet = (net: number, ratePct: number) => cents((net * ratePct) / 100)
 
+export type VatLine = { amount: number; vat_rate: number; vat_amount: number }
+
+/** An invoice's lines for the VAT report; single-line invoices get their rate derived from the amounts. */
+export function invoiceVatLines(inv: { amount: number; vat_amount: number; lines?: string | null }): VatLine[] {
+  if (inv.lines) {
+    try {
+      const ls = JSON.parse(inv.lines)
+      if (Array.isArray(ls) && ls.length) return ls
+    } catch {
+      /* fall through to the single-line view */
+    }
+  }
+  const amount = Number(inv.amount) || 0
+  const vat = Number(inv.vat_amount) || 0
+  const net = amount - vat
+  const pct = net > 0 ? (vat / net) * 100 : 0
+  const rate = net > 0 ? [0, 9, 21].reduce((a, b) => (Math.abs(b - pct) < Math.abs(a - pct) ? b : a)) : 0
+  return [{ amount, vat_rate: rate, vat_amount: vat }]
+}
+
+/**
+ * Report period: 'week'|'month'|'quarter'|'year' = the last N days, 'YYYY-Qn' = that calendar quarter
+ * (what the VAT return needs), anything else = everything. Bounds compare as strings against ISO/SQLite timestamps.
+ * ponytail: quarter bounds are UTC, so the first/last 1-2 hours (Dutch time) of a quarter can land in the neighbour.
+ */
+export function reportPeriod(range: string, now = Date.now()): { from: string; to: string } {
+  const q = /^(\d{4})-Q([1-4])$/.exec(range)
+  if (q) {
+    const y = Number(q[1])
+    const m = (Number(q[2]) - 1) * 3
+    const iso = (yy: number, mm: number) => `${yy + Math.floor(mm / 12)}-${String((mm % 12) + 1).padStart(2, '0')}-01`
+    return { from: iso(y, m), to: iso(y, m + 3) }
+  }
+  const days: Record<string, number> = { week: 7, month: 30, quarter: 90, year: 365 }
+  return { from: days[range] ? new Date(now - days[range] * 86400000).toISOString() : '', to: '9999' }
+}
+
 export function dueDateFor(profileId: string, from = new Date()): string {
   const days = getBillingProfile(profileId).payment_term_days
   return new Date(from.getTime() + days * 86400000).toISOString().slice(0, 10)

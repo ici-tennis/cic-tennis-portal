@@ -1482,6 +1482,48 @@ describe('CIC Tennis Portal API Integration Suite', () => {
     await apiReq(`/sepa/batches/${batch2.data.id}`, { method: 'DELETE', token: managerToken })
   })
 
+  it('31. VAT report: per company and rate, per calendar quarter, drafts excluded', async () => {
+    const now = new Date()
+    const quarter = `${now.getUTCFullYear()}-Q${Math.floor(now.getUTCMonth() / 3) + 1}`
+    const report = async (range: string) => {
+      const r = await apiReq(`/reports/summary?range=${range}`, { token: managerToken })
+      assert.equal(r.status, 200, r.text)
+      const at = (company: string, rate: number) =>
+        r.data.vat_breakdown.find((c: any) => c.billing_profile_id === company).rates.find((x: any) => x.rate === rate) || { net: 0, vat: 0 }
+      return { data: r.data, at }
+    }
+    const before = await report(quarter)
+    const lines = [
+      { description: 'Ballen', amount: 109, vat_rate: 9 },
+      { description: 'Shirt', amount: 121, vat_rate: 21 },
+    ]
+    const sent = await apiReq('/invoices', { method: 'POST', token: managerToken, body: { user_id: '3', status: 'sent', billing_profile_id: 'sales', lines } })
+    assert.equal(sent.status, 201, sent.text)
+    await apiReq('/invoices', { method: 'POST', token: managerToken, body: { user_id: '3', status: 'draft', billing_profile_id: 'sales', lines } })
+    const lesson = await apiReq('/invoices', { method: 'POST', token: managerToken, body: { user_id: '3', status: 'sent', amount: 60.5, description: 'Les' } })
+    const after = await report(quarter)
+
+    const delta = (company: string, rate: number) => {
+      const a = after.at(company, rate)
+      const b = before.at(company, rate)
+      return [Math.round((a.net - b.net) * 100) / 100, Math.round((a.vat - b.vat) * 100) / 100]
+    }
+    assert.deepEqual(delta('sales', 9), [100, 9], 'draft not counted')
+    assert.deepEqual(delta('sales', 21), [100, 21])
+    assert.deepEqual(delta('lessons', 21), [50, 10.5], 'single-line invoice: rate derived from the amounts')
+    const sales = after.data.vat_breakdown.find((c: any) => c.billing_profile_id === 'sales')
+    assert.equal(sales.input_tax, 0, 'input tax estimate sits with the lessons company')
+    assert.equal(sales.vat_payable, sales.vat_on_income)
+
+    // A past quarter holds none of it.
+    const old = await report('2000-Q1')
+    assert.ok(old.data.vat_breakdown.every((c: any) => c.rates.length === 0))
+
+    for (const id of [sent.data.id, lesson.data.id]) {
+      await apiReq(`/invoices/${id}`, { method: 'PUT', token: managerToken, body: { status: 'cancelled' } })
+    }
+  })
+
   it('28. Tikkie: creates a payment request and reconciles only verified-paid webhooks', async () => {
     const set = await apiReq('/admin/billing-settings', {
       method: 'PUT',

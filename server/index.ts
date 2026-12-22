@@ -52,6 +52,8 @@ import {
   nextInvoiceNumber,
   publicBillingProfile,
   cents,
+  invoiceVatLines,
+  reportPeriod,
   vatFromGross,
   vatOnNet,
 } from './billing.js'
@@ -4095,50 +4097,24 @@ app.delete('/api/checkins', requireAuth, requireRole('manager', 'owner'), (_req,
 // ─── REPORTS & CLUB FINANCIALS ───────────────────────────────────────────────
 
 app.get('/api/reports/summary', requireAuth, requireRole('manager', 'owner'), (req, res) => {
-  const range = String(req.query.range || 'all')
-  const daysMap: Record<string, number> = { week: 7, month: 30, quarter: 90, year: 365 }
-  const cutoff = daysMap[range]
-    ? new Date(Date.now() - daysMap[range] * 86400000).toISOString()
-    : null
+  const { from, to } = reportPeriod(String(req.query.range || 'all'))
 
-  const txRows = cutoff
-    ? (db.prepare('SELECT * FROM transactions WHERE created_at >= ?').all(cutoff) as any[])
-    : (db.prepare('SELECT * FROM transactions').all() as any[])
-
-  const invoiceRows = cutoff
-    ? (db.prepare('SELECT * FROM invoices WHERE created_at >= ?').all(cutoff) as any[])
-    : (db.prepare('SELECT * FROM invoices').all() as any[])
-
-  const bookingRows = cutoff
-    ? (db
-        .prepare(
-          `SELECT b.*, cl.hourly_rate, cl.evening_rate
-           FROM bookings b LEFT JOIN clubs cl ON b.club_id = cl.id
-           WHERE b.status != 'cancelled' AND b.date >= ?`,
-        )
-        .all(cutoff.slice(0, 10)) as any[])
-    : (db
-        .prepare(
-          `SELECT b.*, cl.hourly_rate, cl.evening_rate
-           FROM bookings b LEFT JOIN clubs cl ON b.club_id = cl.id
-           WHERE b.status != 'cancelled'`,
-        )
-        .all() as any[])
-
-  const payoutRows = cutoff
-    ? (db
-        .prepare(
-          `SELECT cp.*, u.full_name as coach_name
-           FROM coach_payouts cp LEFT JOIN users u ON cp.coach_id = u.id
-           WHERE cp.requested_at >= ?`,
-        )
-        .all(cutoff) as any[])
-    : (db
-        .prepare(
-          `SELECT cp.*, u.full_name as coach_name
-           FROM coach_payouts cp LEFT JOIN users u ON cp.coach_id = u.id`,
-        )
-        .all() as any[])
+  const txRows = db.prepare('SELECT * FROM transactions WHERE created_at >= ? AND created_at < ?').all(from, to) as any[]
+  const invoiceRows = db.prepare('SELECT * FROM invoices WHERE created_at >= ? AND created_at < ?').all(from, to) as any[]
+  const bookingRows = db
+    .prepare(
+      `SELECT b.*, cl.hourly_rate, cl.evening_rate
+       FROM bookings b LEFT JOIN clubs cl ON b.club_id = cl.id
+       WHERE b.status != 'cancelled' AND b.date >= ? AND b.date < ?`,
+    )
+    .all(from.slice(0, 10), to.slice(0, 10)) as any[]
+  const payoutRows = db
+    .prepare(
+      `SELECT cp.*, u.full_name as coach_name
+       FROM coach_payouts cp LEFT JOIN users u ON cp.coach_id = u.id
+       WHERE cp.requested_at >= ? AND cp.requested_at < ?`,
+    )
+    .all(from, to) as any[]
 
   const categoryLabels: Record<string, string> = {
     package: 'Lespakketten',
@@ -4189,15 +4165,48 @@ app.get('/api/reports/summary', requireAuth, requireRole('manager', 'owner'), (r
   const totalExpenses = Math.round(expenseData.reduce((a, d) => a + d.amount, 0) * 100) / 100
   const netIncome = Math.round((totalIncome - totalExpenses) * 100) / 100
 
-  const invoiceVatSum = invoiceRows
-    .filter((i) => i.status !== 'cancelled')
-    .reduce((a, i) => a + (Number(i.vat_amount) || 0), 0)
+  // VAT per company and rate, from issued invoices (drafts and cancelled ones don't count).
+  const vatGroups = new Map<string, { gross: number; vat: number }>()
+  for (const inv of invoiceRows) {
+    if (inv.status === 'cancelled' || inv.status === 'draft') continue
+    for (const l of invoiceVatLines(inv)) {
+      const key = `${inv.billing_profile_id || 'lessons'}|${l.vat_rate}`
+      const g = vatGroups.get(key) || { gross: 0, vat: 0 }
+      g.gross += Number(l.amount) || 0
+      g.vat += Number(l.vat_amount) || 0
+      vatGroups.set(key, g)
+    }
+  }
+  const invoiceVatSum = [...vatGroups.values()].reduce((a, g) => a + g.vat, 0)
   const vatOnIncome =
     invoiceVatSum > 0
       ? Math.round(invoiceVatSum * 100) / 100
       : Math.round(totalIncome * 0.21 * 100) / 100
+  // Estimate: all expenses (coach payouts, court rental) belong to the lessons company.
   const inputTax = Math.round(totalExpenses * 0.21 * 100) / 100
   const vatPayable = Math.round((vatOnIncome - inputTax) * 100) / 100
+  const vatBreakdown = listBillingProfiles().map((p) => {
+    const rates = [...vatGroups.entries()]
+      .filter(([k]) => k.split('|')[0] === p.id)
+      .map(([k, g]) => ({
+        rate: Number(k.split('|')[1]),
+        net: Math.round((g.gross - g.vat) * 100) / 100,
+        vat: Math.round(g.vat * 100) / 100,
+      }))
+      .sort((a, b) => b.rate - a.rate)
+    const vat = Math.round(rates.reduce((a, r) => a + r.vat, 0) * 100) / 100
+    const input = p.id === 'lessons' ? inputTax : 0
+    return {
+      billing_profile_id: p.id,
+      label: p.label,
+      company_name: p.company_name,
+      vat_number: p.vat_number,
+      rates,
+      vat_on_income: vat,
+      input_tax: input,
+      vat_payable: Math.round((vat - input) * 100) / 100,
+    }
+  })
 
   // Monthly chart series
   const monthMap = new Map<string, { month: string; income: number; expenses: number }>()
@@ -4250,6 +4259,7 @@ app.get('/api/reports/summary', requireAuth, requireRole('manager', 'owner'), (r
     vat_on_income: vatOnIncome,
     input_tax: inputTax,
     vat_payable: vatPayable,
+    vat_breakdown: vatBreakdown,
     active_users: usersAll.filter((u) => u.is_active === 1).length,
     vip_members: usersAll.filter((u) => u.vip_tier && u.vip_tier !== 'standard').length,
     invoices_paid: allInvoices.filter((i) => i.status === 'paid').length,
@@ -4317,17 +4327,8 @@ app.get('/api/reports/clubs', requireAuth, requireRole('manager', 'owner'), (_re
 })
 
 app.get('/api/reports/utilization', requireAuth, requireRole('manager', 'owner'), (req, res) => {
-  const range = String(req.query.range || 'all')
-  const now = new Date()
-  let cutoffDate: string | null = null
-  if (range === 'week') cutoffDate = new Date(now.getTime() - 7 * 86400000).toISOString().slice(0, 10)
-  else if (range === 'month') cutoffDate = new Date(now.getTime() - 30 * 86400000).toISOString().slice(0, 10)
-  else if (range === 'quarter') cutoffDate = new Date(now.getTime() - 90 * 86400000).toISOString().slice(0, 10)
-  else if (range === 'year') cutoffDate = new Date(now.getTime() - 365 * 86400000).toISOString().slice(0, 10)
-
-  const bookings = cutoffDate
-    ? (db.prepare('SELECT * FROM bookings WHERE date >= ?').all(cutoffDate) as any[])
-    : (db.prepare('SELECT * FROM bookings').all() as any[])
+  const { from, to } = reportPeriod(String(req.query.range || 'all'))
+  const bookings = db.prepare('SELECT * FROM bookings WHERE date >= ? AND date < ?').all(from.slice(0, 10), to.slice(0, 10)) as any[]
 
   const coaches = db
     .prepare("SELECT id, full_name FROM users WHERE role = 'coach' AND is_active = 1 ORDER BY full_name")
