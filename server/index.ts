@@ -29,7 +29,11 @@ import {
   createPaymentIntent,
   getActiveMollieKey,
   getActiveStripeKey,
+  getActiveTikkieKey,
   getPaymentProviderConfig,
+  getTikkiePaymentRequest,
+  isTikkieSandbox,
+  subscribeTikkieWebhook,
 } from './payments.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -6231,7 +6235,24 @@ app.post('/api/payments/webhook', async (req, res) => {
 
     const mollieKey = getActiveMollieKey()
     const stripeKey = getActiveStripeKey()
-    if (mollieKey && typeof req.body?.id === 'string') {
+    const tikkieKey = getActiveTikkieKey()
+    if (tikkieKey && req.body?.notificationType) {
+      // Tikkie webhooks are unsigned: never trust the body, re-fetch the request.
+      provider = 'tikkie'
+      if (req.body.notificationType === 'PAYMENT' && typeof req.body.paymentRequestToken === 'string') {
+        externalId = req.body.paymentRequestToken
+        const pr = await getTikkiePaymentRequest(externalId)
+        const inv = pr.referenceId
+          ? (db.prepare("SELECT id, amount FROM invoices WHERE replace(id, '-', '') = ?").get(pr.referenceId) as
+              | { id: string; amount: number }
+              | undefined)
+          : undefined
+        if (inv && (pr.totalAmountPaidInCents || 0) >= Math.round(Number(inv.amount) * 100)) {
+          invoiceId = inv.id
+          shouldReconcile = true
+        }
+      }
+    } else if (mollieKey && typeof req.body?.id === 'string') {
       provider = 'mollie'
       externalId = req.body.id
       const r = await fetch(`https://api.mollie.com/v2/payments/${encodeURIComponent(externalId)}`, {
@@ -6252,7 +6273,7 @@ app.post('/api/payments/webhook', async (req, res) => {
         invoiceId = String(obj.metadata.invoice_id)
         shouldReconcile = true
       }
-    } else if (!mollieKey && !stripeKey) {
+    } else if (!mollieKey && !stripeKey && !tikkieKey) {
       if (req.body?.invoice_id && req.body?.status === 'paid') {
         invoiceId = String(req.body.invoice_id)
         externalId = String(req.body.external_id || externalId)
@@ -6298,9 +6319,8 @@ function buildAdminBillingSettingsPayload() {
   const mollieKey = getActiveMollieKey()
   const stripeKey = getActiveStripeKey()
   const resendKey = getActiveResendKey()
-  const providerPref = ['auto', 'mollie', 'stripe', 'direct'].includes(s.payment_provider)
-    ? s.payment_provider
-    : 'auto'
+  const tikkieKey = getActiveTikkieKey()
+  const providerPref = PAYMENT_PROVIDER_PREFS.includes(s.payment_provider) ? s.payment_provider : 'auto'
 
   return {
     ...getPublicAcademyProfile(),
@@ -6312,7 +6332,26 @@ function buildAdminBillingSettingsPayload() {
     stripe_masked: maskSecret(stripeKey),
     resend_configured: Boolean(resendKey),
     resend_masked: maskSecret(resendKey),
+    tikkie_configured: Boolean(tikkieKey),
+    tikkie_masked: maskSecret(tikkieKey),
+    tikkie_app_token_configured: Boolean(s.tikkie_app_token || process.env.TIKKIE_APP_TOKEN),
+    tikkie_sandbox: isTikkieSandbox(),
+    tikkie_webhook_subscribed: Boolean(s.tikkie_subscription_id),
     active_payment_config: getPaymentProviderConfig(),
+  }
+}
+
+const PAYMENT_PROVIDER_PREFS = ['auto', 'mollie', 'stripe', 'tikkie', 'direct']
+
+// Tikkie only notifies a URL registered via its API (no dashboard field).
+async function ensureTikkieWebhook(): Promise<string | undefined> {
+  const appUrl = process.env.APP_URL || ''
+  if (!getActiveTikkieKey() || getAcademySetting('tikkie_subscription_id') || !/^https:\/\//i.test(appUrl)) return
+  try {
+    const id = await subscribeTikkieWebhook(`${appUrl.replace(/\/$/, '')}/api/payments/webhook`)
+    setAcademySetting('tikkie_subscription_id', id || 'ok')
+  } catch (err: any) {
+    return err.message
   }
 }
 
@@ -6324,7 +6363,7 @@ app.get('/api/admin/billing-settings', requireAuth, requireRole('manager', 'owne
   res.json(buildAdminBillingSettingsPayload())
 })
 
-app.put('/api/admin/billing-settings', requireAuth, requireRole('manager', 'owner'), (req, res) => {
+app.put('/api/admin/billing-settings', requireAuth, requireRole('manager', 'owner'), async (req, res) => {
   const body = req.body || {}
   const textKeys = [
     'company_name',
@@ -6340,14 +6379,24 @@ app.put('/api/admin/billing-settings', requireAuth, requireRole('manager', 'owne
       setAcademySetting(key, body[key])
     }
   }
-  if (typeof body.payment_provider === 'string' && ['auto', 'mollie', 'stripe', 'direct'].includes(body.payment_provider)) {
+  if (typeof body.payment_provider === 'string' && PAYMENT_PROVIDER_PREFS.includes(body.payment_provider)) {
     setAcademySetting('payment_provider', body.payment_provider)
+  }
+
+  // Any change to the Tikkie app (key, token, environment) invalidates the
+  // stored app token / webhook subscription, which belong to the old app.
+  const sandboxBefore = isTikkieSandbox()
+  const tikkieBefore = [getActiveTikkieKey(), getAcademySetting('tikkie_app_token'), sandboxBefore].join('|')
+  if (typeof body.tikkie_sandbox === 'boolean') {
+    setAcademySetting('tikkie_sandbox', body.tikkie_sandbox ? '1' : '0')
   }
 
   const secretFields: { bodyKey: string; settingKey: string; clearKey: string }[] = [
     { bodyKey: 'mollie_api_key', settingKey: 'mollie_api_key', clearKey: 'clear_mollie_key' },
     { bodyKey: 'stripe_secret_key', settingKey: 'stripe_secret_key', clearKey: 'clear_stripe_key' },
     { bodyKey: 'resend_api_key', settingKey: 'resend_api_key', clearKey: 'clear_resend_key' },
+    { bodyKey: 'tikkie_api_key', settingKey: 'tikkie_api_key', clearKey: 'clear_tikkie_key' },
+    { bodyKey: 'tikkie_app_token', settingKey: 'tikkie_app_token', clearKey: 'clear_tikkie_key' },
   ]
   for (const sf of secretFields) {
     if (body[sf.clearKey] === true) {
@@ -6360,8 +6409,20 @@ app.put('/api/admin/billing-settings', requireAuth, requireRole('manager', 'owne
     }
   }
 
+  const tikkieAfter = [getActiveTikkieKey(), getAcademySetting('tikkie_app_token'), isTikkieSandbox()].join('|')
+  if (tikkieAfter !== tikkieBefore) {
+    setAcademySetting('tikkie_subscription_id', '')
+    // A sandbox token is generated per API key, and a token never carries over
+    // between sandbox and production: drop it unless one was just supplied.
+    const tokenSupplied = typeof body.tikkie_app_token === 'string' && body.tikkie_app_token.trim()
+    if (!tokenSupplied && (isTikkieSandbox() || sandboxBefore !== isTikkieSandbox())) {
+      setAcademySetting('tikkie_app_token', '')
+    }
+  }
+  const tikkieWebhookError = await ensureTikkieWebhook()
+
   recordAudit(req.user, 'billing_settings_updated', 'academy_settings', null, 'Updated company & gateway configuration')
-  res.json(buildAdminBillingSettingsPayload())
+  res.json({ ...buildAdminBillingSettingsPayload(), ...(tikkieWebhookError ? { tikkie_webhook_error: tikkieWebhookError } : {}) })
 })
 
 // ─── AUTOMATED REMINDERS & ADMIN OPS ─────────────────────────────────────────

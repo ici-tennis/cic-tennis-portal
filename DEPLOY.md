@@ -143,6 +143,7 @@ Key variables:
 - `APP_URL`: Public URL of your portal (e.g. `https://portal.your-domain.com`) used in password-reset links and payment redirects.
 - `RESEND_API_KEY` & `EMAIL_FROM`: Optional Resend credentials for live emails (when empty, emails log safely to SQLite `email_logs`).
 - `MOLLIE_API_KEY` or `STRIPE_SECRET_KEY`: Optional live payment gateway keys (when empty, instant simulation mode is active).
+- `TIKKIE_API_KEY` / `TIKKIE_APP_TOKEN` / `TIKKIE_SANDBOX=0`: Optional Tikkie (ABN AMRO) payment requests; can also be set under Settings → Billing. Sandbox is the default. The webhook is registered automatically when `APP_URL` is https.
 
 ---
 
