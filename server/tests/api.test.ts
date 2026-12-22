@@ -1229,6 +1229,102 @@ describe('CIC Tennis Portal API Integration Suite', () => {
     assert.equal(cleared.data.active_payment_config.live, false)
   })
 
+  it('29. SEPA incasso: builds a pain.008 batch, locks invoices, confirms and switches FRST -> RCUR', async () => {
+    const badCid = await apiReq('/admin/billing-settings', {
+      method: 'PUT',
+      token: managerToken,
+      body: { sepa_creditor_id: 'NL00ZZZ123456780000' },
+    })
+    assert.equal(badCid.status, 400)
+    const set = await apiReq('/admin/billing-settings', {
+      method: 'PUT',
+      token: managerToken,
+      body: { sepa_creditor_id: 'nl69 zzz 1234 5678 0000', iban: 'NL91ABNA0417164300', company_name: 'CIC Tennis Academy' },
+    })
+    assert.equal(set.status, 200, set.text)
+    assert.equal(set.data.sepa_creditor_id, 'NL69ZZZ123456780000')
+
+    const badIban = await apiReq('/mandates', {
+      method: 'POST',
+      token: traineeToken,
+      body: { iban: 'NL03ABNA0123456789', account_holder: 'Maria' },
+    })
+    assert.equal(badIban.status, 400)
+
+    const mandate = await apiReq('/mandates', {
+      method: 'POST',
+      token: traineeToken,
+      body: { iban: 'nl02 abna 0123 4567 89', account_holder: 'José Müller & Zn' },
+    })
+    assert.equal(mandate.status, 201, mandate.text)
+    await apiReq(`/mandates/${mandate.data.id}`, {
+      method: 'PUT',
+      token: managerToken,
+      body: { status: 'active', approved_at: new Date().toISOString() },
+    })
+
+    const mkInvoice = async (nr: string) =>
+      (
+        await apiReq('/invoices', {
+          method: 'POST',
+          token: managerToken,
+          body: { invoice_number: nr, user_id: '3', amount: 25.5, vat_amount: 4.43, description: 'Lessen december', status: 'sent', due_date: '2027-04-01' },
+        })
+      ).data
+    const inv = await mkInvoice('TEST-SDD-1')
+
+    // Next weekday at least two days ahead (tomorrow may be a weekend day).
+    const d = new Date(Date.now() + 2 * 86400000)
+    while ([0, 6].includes(d.getUTCDay())) d.setUTCDate(d.getUTCDate() + 1)
+    const date = d.toISOString().slice(0, 10)
+
+    const past = await apiReq('/sepa/batches', { method: 'POST', token: managerToken, body: { collection_date: '2020-01-02' } })
+    assert.equal(past.status, 400)
+
+    const batch = await apiReq('/sepa/batches', { method: 'POST', token: managerToken, body: { collection_date: date } })
+    assert.equal(batch.status, 201, batch.text)
+
+    const file = await fetch(`${BASE_URL}/sepa/batches/${batch.data.id}/file`, { headers: { Authorization: `Bearer ${managerToken}` } })
+    const xml = await file.text()
+    assert.match(xml, /urn:iso:std:iso:20022:tech:xsd:pain\.008\.001\.02/)
+    assert.match(xml, new RegExp(`<NbOfTxs>${batch.data.tx_count}</NbOfTxs>`))
+    assert.match(xml, /<Id>NL69ZZZ123456780000<\/Id>/)
+    assert.match(xml, /<ReqdColltnDt>/)
+    const ourTx = xml.split('<DrctDbtTxInf>').find((t) => t.includes('<EndToEndId>TEST-SDD-1</EndToEndId>'))!
+    assert.ok(ourTx, 'invoice is in the batch')
+    assert.match(ourTx, /<InstdAmt Ccy="EUR">25\.50<\/InstdAmt>/)
+    assert.match(ourTx, /<IBAN>NL02ABNA0123456789<\/IBAN>/)
+    assert.match(ourTx, /<Nm>Jose Muller Zn<\/Nm>/)
+    assert.match(ourTx, new RegExp(`<MndtId>${mandate.data.id.replace(/-/g, '')}</MndtId>`))
+    // Our mandate was never collected before: its transaction sits in the FRST block.
+    const frstBlock = xml.split('<PmtInf>').find((p) => p.includes('<SeqTp>FRST</SeqTp>'))!
+    assert.ok(frstBlock.includes('<EndToEndId>TEST-SDD-1</EndToEndId>'))
+
+    // Locked: no online payment, not in a second batch.
+    const pay = await apiReq(`/invoices/${inv.id}/pay`, { method: 'POST', token: traineeToken, body: {} })
+    assert.equal(pay.status, 409)
+    const list = await apiReq('/sepa/batches', { token: managerToken })
+    assert.equal(list.data.collectible.count, 0)
+
+    const conf = await apiReq(`/sepa/batches/${batch.data.id}/confirm`, { method: 'POST', token: managerToken, body: {} })
+    assert.equal(conf.status, 200, conf.text)
+    const invAfter = await apiReq(`/invoices`, { token: managerToken })
+    assert.equal(invAfter.data.find((i: any) => i.id === inv.id).status, 'paid')
+    const again = await apiReq(`/sepa/batches/${batch.data.id}/confirm`, { method: 'POST', token: managerToken, body: {} })
+    assert.equal(again.status, 400)
+
+    // Second collection on the same mandate is RCUR; a batch not yet uploaded can be deleted.
+    const inv2 = await mkInvoice('TEST-SDD-2')
+    const batch2 = await apiReq('/sepa/batches', { method: 'POST', token: managerToken, body: { collection_date: date } })
+    const xml2 = await (await fetch(`${BASE_URL}/sepa/batches/${batch2.data.id}/file`, { headers: { Authorization: `Bearer ${managerToken}` } })).text()
+    const rcurBlock = xml2.split('<PmtInf>').find((p) => p.includes('<SeqTp>RCUR</SeqTp>'))!
+    assert.ok(rcurBlock.includes('<EndToEndId>TEST-SDD-2</EndToEndId>'))
+    const del = await apiReq(`/sepa/batches/${batch2.data.id}`, { method: 'DELETE', token: managerToken })
+    assert.equal(del.status, 200)
+    const pay2 = await apiReq(`/invoices/${inv2.id}/pay`, { method: 'POST', token: traineeToken, body: {} })
+    assert.equal(pay2.status, 200)
+  })
+
   it('28. Tikkie: creates a payment request and reconciles only verified-paid webhooks', async () => {
     const set = await apiReq('/admin/billing-settings', {
       method: 'PUT',

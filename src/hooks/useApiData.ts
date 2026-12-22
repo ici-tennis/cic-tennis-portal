@@ -142,6 +142,7 @@ export const QK = {
   invoices: ['invoices'] as const,
   transactions: ['transactions'] as const,
   mandates: ['mandates'] as const,
+  sepaBatches: ['sepaBatches'] as const,
   payouts: ['payouts'] as const,
   coachAvailability: ['coach-availability'] as const,
   paymentMethods: ['payment-methods'] as const,
@@ -268,6 +269,51 @@ export function useMandates() {
     queryFn: () => api.get<SepaMandate[]>('/mandates'),
     enabled: session,
   })
+}
+
+export interface SepaBatch {
+  id: string
+  msg_id: string
+  collection_date: string
+  tx_count: number
+  total: number
+  status: 'created' | 'confirmed'
+  created_at: string
+  confirmed_at?: string
+}
+
+export function useSepaBatches(enabled = true) {
+  const { session } = useAuth()
+  return useQuery({
+    queryKey: QK.sepaBatches,
+    queryFn: () =>
+      api.get<{ batches: SepaBatch[]; collectible: { count: number; total: number } }>('/sepa/batches'),
+    enabled: session && enabled,
+  })
+}
+
+export function useSepaBatchMutations() {
+  const qc = useQueryClient()
+  const onSuccess = () => {
+    qc.invalidateQueries({ queryKey: QK.sepaBatches })
+    qc.invalidateQueries({ queryKey: QK.invoices })
+    qc.invalidateQueries({ queryKey: QK.mandates })
+  }
+  return {
+    createBatch: useMutation({
+      mutationFn: (collection_date: string) =>
+        api.post<SepaBatch & { skipped_invalid_iban: number }>('/sepa/batches', { collection_date }),
+      onSuccess,
+    }),
+    confirmBatch: useMutation({
+      mutationFn: (id: string) => api.post<{ reconciled: number }>(`/sepa/batches/${id}/confirm`, {}),
+      onSuccess,
+    }),
+    deleteBatch: useMutation({
+      mutationFn: (id: string) => api.delete(`/sepa/batches/${id}`),
+      onSuccess,
+    }),
+  }
 }
 
 export function usePayouts() {
@@ -1785,6 +1831,7 @@ export interface AdminBillingSettings extends AcademyProfile {
   stripe_masked: string
   resend_configured: boolean
   resend_masked: string
+  sepa_creditor_id: string
   tikkie_configured: boolean
   tikkie_masked: string
   tikkie_app_token_configured: boolean
@@ -1835,6 +1882,7 @@ export function useUpdateBillingSettings() {
       clear_stripe_key?: boolean
       clear_resend_key?: boolean
       tikkie_api_key?: string
+      sepa_creditor_id?: string
       tikkie_app_token?: string
       tikkie_sandbox?: boolean
       clear_tikkie_key?: boolean

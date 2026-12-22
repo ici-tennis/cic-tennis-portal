@@ -58,6 +58,7 @@ export default function SettingsPage() {
   const [companyAddress, setCompanyAddress] = useState('')
   const [companyIban, setCompanyIban] = useState('')
   const [kvkNumber, setKvkNumber] = useState('')
+  const [creditorId, setCreditorId] = useState('')
   const [vatNumber, setVatNumber] = useState('')
   const [invoiceFooter, setInvoiceFooter] = useState('')
   const [paymentProvider, setPaymentProvider] = useState<'auto' | 'mollie' | 'stripe' | 'tikkie' | 'direct'>('auto')
@@ -150,6 +151,7 @@ export default function SettingsPage() {
     setCompanyAddress(billingSettings.company_address || '')
     setCompanyIban(billingSettings.iban || '')
     setKvkNumber(billingSettings.kvk_number || '')
+    setCreditorId(billingSettings.sepa_creditor_id || '')
     setVatNumber(billingSettings.vat_number || '')
     setInvoiceFooter(billingSettings.invoice_footer || '')
     setPaymentProvider(billingSettings.payment_provider || 'auto')
@@ -546,6 +548,7 @@ export default function SettingsPage() {
                     company_address: companyAddress,
                     iban: companyIban,
                     kvk_number: kvkNumber,
+                    sepa_creditor_id: creditorId,
                     vat_number: vatNumber,
                     invoice_footer: invoiceFooter,
                     payment_provider: paymentProvider,
@@ -610,6 +613,12 @@ export default function SettingsPage() {
                     />
                   </div>
                 </div>
+                <Input
+                  label={t('billingSettings.creditorId')}
+                  value={creditorId}
+                  onChange={(e) => setCreditorId(e.target.value.toUpperCase())}
+                  placeholder="NL00ZZZ123456780000"
+                />
                 <Input
                   label={t('billingSettings.invoiceFooter')}
                   value={invoiceFooter}

@@ -35,6 +35,7 @@ import {
   isTikkieSandbox,
   subscribeTikkieWebhook,
 } from './payments.js'
+import { buildPain008, isValidCreditorId, isValidIban, normalizeIban } from './sepa.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -3084,6 +3085,9 @@ app.post('/api/invoices/:id/pay', requireAuth, async (req, res) => {
   if (inv.status === 'paid' || inv.status === 'cancelled') {
     return res.status(400).json({ error: `Invoice is already ${inv.status}` })
   }
+  if (inv.sepa_batch_id) {
+    return res.status(409).json({ error: 'Invoice is being collected by SEPA direct debit' })
+  }
 
   try {
     const intent = await createPaymentIntent({
@@ -3183,21 +3187,162 @@ app.post('/api/mandates', requireAuth, (req, res) => {
   if (!m.iban || !m.account_holder) {
     return res.status(400).json({ error: 'IBAN and account holder are required' })
   }
+  if (!isValidIban(m.iban)) return res.status(400).json({ error: 'Invalid IBAN' })
   const id = m.id || crypto.randomUUID()
   db.prepare(
     `INSERT INTO sepa_mandates (id, user_id, iban, account_holder, status, approved_at)
      VALUES (?, ?, ?, ?, 'pending', NULL)`,
-  ).run(id, targetUserId, String(m.iban).toUpperCase().trim(), String(m.account_holder).trim())
+  ).run(id, targetUserId, normalizeIban(m.iban), String(m.account_holder).trim())
   res.status(201).json(db.prepare('SELECT * FROM sepa_mandates WHERE id = ?').get(id))
 })
 
 app.put('/api/mandates/:id', requireAuth, requireRole('manager', 'owner'), (req, res) => {
+  if (req.body?.iban !== undefined) {
+    if (!isValidIban(req.body.iban)) return res.status(400).json({ error: 'Invalid IBAN' })
+    req.body.iban = normalizeIban(req.body.iban)
+  }
   const upd = buildSafeUpdate(req.body, ['iban', 'account_holder', 'status', 'approved_at'])
   if (!upd) return res.status(400).json({ error: 'No valid fields to update' })
   db.prepare(`UPDATE sepa_mandates SET ${upd.sets} WHERE id = ?`).run(...upd.values, req.params.id)
   const updated = db.prepare('SELECT * FROM sepa_mandates WHERE id = ?').get(req.params.id)
   if (!updated) return res.status(404).json({ error: 'Mandate not found' })
   res.json(updated)
+})
+
+// ─── SEPA INCASSO BATCHES ────────────────────────────────────────────────────
+// pain.008 files for upload in ABN AMRO Internet Bankieren Zakelijk. An invoice
+// in a batch is locked (sepa_batch_id) until the batch is confirmed (= paid)
+// or deleted; it is never collected twice.
+
+function collectibleInvoices() {
+  return db
+    .prepare(
+      `SELECT i.id, i.invoice_number, i.amount, i.description,
+              m.id AS mandate_id, m.iban, m.account_holder, m.created_at AS mandate_created_at, m.first_collected_at
+       FROM invoices i
+       JOIN sepa_mandates m ON m.id = (
+         SELECT id FROM sepa_mandates WHERE user_id = i.user_id AND status = 'active'
+         ORDER BY COALESCE(approved_at, created_at) DESC LIMIT 1)
+       WHERE i.status IN ('sent', 'overdue') AND i.sepa_batch_id IS NULL AND i.amount > 0
+       ORDER BY i.created_at`,
+    )
+    .all() as {
+    id: string
+    invoice_number: string
+    amount: number
+    description: string
+    mandate_id: string
+    iban: string
+    account_holder: string
+    mandate_created_at: string
+    first_collected_at: string | null
+  }[]
+}
+
+app.get('/api/sepa/batches', requireAuth, requireRole('manager', 'owner'), (_req, res) => {
+  const pending = collectibleInvoices().filter((r) => isValidIban(r.iban))
+  res.json({
+    batches: db
+      .prepare('SELECT id, msg_id, collection_date, tx_count, total, status, created_at, confirmed_at FROM sepa_batches ORDER BY created_at DESC')
+      .all(),
+    collectible: { count: pending.length, total: Math.round(pending.reduce((a, r) => a + Number(r.amount) * 100, 0)) / 100 },
+  })
+})
+
+app.post('/api/sepa/batches', requireAuth, requireRole('manager', 'owner'), (req, res) => {
+  const date = String(req.body?.collection_date || '')
+  const tomorrow = addDaysIso(new Date().toISOString().slice(0, 10), 1)
+  // ponytail: D-1 and weekends only; TARGET2 holidays are left to the bank's own check.
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < tomorrow || [0, 6].includes(new Date(`${date}T12:00:00Z`).getUTCDay())) {
+    return res.status(400).json({ error: 'collection_date must be a weekday from tomorrow on (YYYY-MM-DD)' })
+  }
+  const s = getAllAcademySettings()
+  if (!isValidCreditorId(s.sepa_creditor_id || '')) return res.status(400).json({ error: 'Set a valid Incassant-ID first' })
+  if (!isValidIban(s.iban || '')) return res.status(400).json({ error: 'Set a valid academy IBAN first' })
+
+  const rows = collectibleInvoices()
+  const usable = rows.filter((r) => isValidIban(r.iban))
+  if (usable.length === 0) return res.status(400).json({ error: 'No open invoices with an active mandate' })
+
+  const id = crypto.randomUUID()
+  const now = new Date().toISOString()
+  const msgId = `CIC-${now.slice(0, 10).replace(/-/g, '')}-${id.slice(0, 8)}`
+  const xml = buildPain008({
+    msgId,
+    createdAt: now,
+    collectionDate: date,
+    creditorName: s.company_name || 'CIC Tennis Academy',
+    creditorIban: s.iban,
+    creditorId: s.sepa_creditor_id,
+    transactions: usable.map((r) => ({
+      endToEndId: r.invoice_number,
+      amount: Number(r.amount),
+      mandateId: r.mandate_id.replace(/-/g, ''),
+      mandateSignedOn: r.mandate_created_at.slice(0, 10),
+      sequence: r.first_collected_at ? 'RCUR' : 'FRST',
+      debtorName: r.account_holder,
+      debtorIban: r.iban,
+      remittance: `Factuur ${r.invoice_number} ${r.description}`,
+    })),
+  })
+  const total = Math.round(usable.reduce((a, r) => a + Number(r.amount) * 100, 0)) / 100
+  db.transaction(() => {
+    db.prepare('INSERT INTO sepa_batches (id, msg_id, collection_date, tx_count, total, xml) VALUES (?, ?, ?, ?, ?, ?)').run(
+      id, msgId, date, usable.length, total, xml,
+    )
+    const lock = db.prepare('UPDATE invoices SET sepa_batch_id = ? WHERE id = ?')
+    for (const r of usable) lock.run(id, r.id)
+    recordAudit(req.user, 'sepa_batch_created', 'sepa_batch', id, `${usable.length} incasso's, €${total.toFixed(2)} op ${date}`)
+  })()
+  res.status(201).json({
+    ...(db.prepare('SELECT id, msg_id, collection_date, tx_count, total, status, created_at FROM sepa_batches WHERE id = ?').get(id) as object),
+    skipped_invalid_iban: rows.length - usable.length,
+  })
+})
+
+app.get('/api/sepa/batches/:id/file', requireAuth, requireRole('manager', 'owner'), (req, res) => {
+  const b = db.prepare('SELECT msg_id, xml FROM sepa_batches WHERE id = ?').get(String(req.params.id)) as
+    | { msg_id: string; xml: string }
+    | undefined
+  if (!b) return res.status(404).json({ error: 'Batch not found' })
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8')
+  res.setHeader('Content-Disposition', `attachment; filename="${b.msg_id}.xml"`)
+  res.send(b.xml)
+})
+
+// After the collection date, once the money is on the account statement.
+app.post('/api/sepa/batches/:id/confirm', requireAuth, requireRole('manager', 'owner'), (req, res) => {
+  const b = db.prepare('SELECT * FROM sepa_batches WHERE id = ?').get(String(req.params.id)) as any
+  if (!b) return res.status(404).json({ error: 'Batch not found' })
+  if (b.status !== 'created') return res.status(400).json({ error: `Batch is already ${b.status}` })
+  const invoices = db.prepare('SELECT id, user_id FROM invoices WHERE sepa_batch_id = ?').all(b.id) as { id: string; user_id: string }[]
+  let reconciled = 0
+  for (const inv of invoices) {
+    if (reconcilePaidInvoice(inv.id, 'sepa', b.msg_id, req.user).reconciled) reconciled++
+  }
+  db.transaction(() => {
+    const first = db.prepare(
+      "UPDATE sepa_mandates SET first_collected_at = ? WHERE user_id = ? AND status = 'active' AND first_collected_at IS NULL",
+    )
+    const now = new Date().toISOString()
+    for (const inv of invoices) first.run(now, inv.user_id)
+    db.prepare("UPDATE sepa_batches SET status = 'confirmed', confirmed_at = ? WHERE id = ?").run(now, b.id)
+    recordAudit(req.user, 'sepa_batch_confirmed', 'sepa_batch', b.id, `${reconciled} facturen betaald`)
+  })()
+  res.json({ confirmed: true, reconciled })
+})
+
+// Only for a batch that was not (successfully) uploaded: releases its invoices.
+app.delete('/api/sepa/batches/:id', requireAuth, requireRole('manager', 'owner'), (req, res) => {
+  const b = db.prepare('SELECT id, status FROM sepa_batches WHERE id = ?').get(String(req.params.id)) as any
+  if (!b) return res.status(404).json({ error: 'Batch not found' })
+  if (b.status !== 'created') return res.status(400).json({ error: 'A confirmed batch cannot be deleted' })
+  db.transaction(() => {
+    db.prepare('UPDATE invoices SET sepa_batch_id = NULL WHERE sepa_batch_id = ?').run(b.id)
+    db.prepare('DELETE FROM sepa_batches WHERE id = ?').run(b.id)
+    recordAudit(req.user, 'sepa_batch_deleted', 'sepa_batch', b.id)
+  })()
+  res.json({ success: true })
 })
 
 // ─── COACH PAYOUTS ───────────────────────────────────────────────────────────
@@ -6332,6 +6477,7 @@ function buildAdminBillingSettingsPayload() {
     stripe_masked: maskSecret(stripeKey),
     resend_configured: Boolean(resendKey),
     resend_masked: maskSecret(resendKey),
+    sepa_creditor_id: s.sepa_creditor_id || '',
     tikkie_configured: Boolean(tikkieKey),
     tikkie_masked: maskSecret(tikkieKey),
     tikkie_app_token_configured: Boolean(s.tikkie_app_token || process.env.TIKKIE_APP_TOKEN),
@@ -6374,6 +6520,11 @@ app.put('/api/admin/billing-settings', requireAuth, requireRole('manager', 'owne
     'invoice_footer',
     'email_from',
   ] as const
+  if (typeof body.sepa_creditor_id === 'string' && body.sepa_creditor_id.trim()) {
+    if (!isValidCreditorId(body.sepa_creditor_id)) return res.status(400).json({ error: 'Invalid Incassant-ID' })
+    body.sepa_creditor_id = normalizeIban(body.sepa_creditor_id)
+  }
+  if (typeof body.sepa_creditor_id === 'string') setAcademySetting('sepa_creditor_id', body.sepa_creditor_id)
   for (const key of textKeys) {
     if (typeof body[key] === 'string') {
       setAcademySetting(key, body[key])
