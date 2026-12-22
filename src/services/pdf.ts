@@ -147,6 +147,15 @@ export function generateInvoicePDF(invoice: Invoice, profile?: AcademyProfile): 
 /**
  * Generate a financial report PDF (for club or tax exports)
  */
+/** Copy of a SEPA mandate exactly as the member agreed to it. */
+export function generateMandatePDF(consentText: string, reference: string): void {
+  const doc = new jsPDF()
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(10)
+  doc.text(doc.splitTextToSize(consentText, doc.internal.pageSize.getWidth() - 28), 14, 20)
+  doc.save(`SEPA-machtiging-${reference}.pdf`)
+}
+
 export function generateReportPDF(data: {
   title: string
   period: string

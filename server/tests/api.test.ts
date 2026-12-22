@@ -1244,24 +1244,32 @@ describe('CIC Tennis Portal API Integration Suite', () => {
     assert.equal(set.status, 200, set.text)
     assert.equal(set.data.sepa_creditor_id, 'NL69ZZZ123456780000')
 
-    const badIban = await apiReq('/mandates', {
-      method: 'POST',
-      token: traineeToken,
-      body: { iban: 'NL03ABNA0123456789', account_holder: 'Maria' },
-    })
-    assert.equal(badIban.status, 400)
+    const sign = (body: Record<string, unknown>, token = traineeToken) =>
+      apiReq('/mandates', { method: 'POST', token, body: { place: 'Amsterdam', consent: true, ...body } })
 
-    const mandate = await apiReq('/mandates', {
-      method: 'POST',
-      token: traineeToken,
-      body: { iban: 'nl02 abna 0123 4567 89', account_holder: 'José Müller & Zn' },
-    })
+    // Mandate form: terms show the creditor, IBAN is checked, consent is mandatory.
+    const terms = await apiReq('/mandates/terms', { token: traineeToken })
+    assert.equal(terms.data.ready, true)
+    assert.equal(terms.data.creditor_id, 'NL69ZZZ123456780000')
+    assert.match(terms.data.authorisation, /binnen 8 weken na afschrijving/)
+    assert.equal((await sign({ iban: 'NL03ABNA0123456789', account_holder: 'Maria' })).status, 400)
+    assert.equal((await sign({ iban: 'NL02ABNA0123456789', account_holder: 'Maria', consent: false })).status, 400)
+    assert.equal((await sign({ iban: 'NL02ABNA0123456789', account_holder: 'Maria', place: '' })).status, 400)
+    // Nobody can sign on behalf of another member, not even a manager.
+    assert.equal((await sign({ iban: 'NL02ABNA0123456789', account_holder: 'Maria', user_id: '3' }, managerToken)).status, 400)
+
+    const old = await sign({ iban: 'NL20INGB0001234567', account_holder: 'Maria Speler' })
+    assert.equal(old.status, 201, old.text)
+    const mandate = await sign({ iban: 'nl02 abna 0123 4567 89', account_holder: 'José Müller & Zn' })
     assert.equal(mandate.status, 201, mandate.text)
-    await apiReq(`/mandates/${mandate.data.id}`, {
-      method: 'PUT',
-      token: managerToken,
-      body: { status: 'active', approved_at: new Date().toISOString() },
-    })
+    assert.equal(mandate.data.status, 'active')
+    assert.ok(mandate.data.consent_at)
+    assert.match(mandate.data.consent_text, /Incassant-ID: NL69ZZZ123456780000/)
+    assert.match(mandate.data.consent_text, new RegExp(`Kenmerk machtiging: ${mandate.data.id.replace(/-/g, '').toUpperCase()}`))
+    assert.match(mandate.data.consent_text, /IBAN: NL02ABNA0123456789/)
+    assert.match(mandate.data.consent_text, /Plaats: Amsterdam/)
+    const mine = await apiReq('/mandates', { token: traineeToken })
+    assert.equal(mine.data.find((x: any) => x.id === old.data.id).status, 'cancelled', 'new mandate replaces the old one')
 
     const mkInvoice = async (nr: string) =>
       (
@@ -1295,7 +1303,8 @@ describe('CIC Tennis Portal API Integration Suite', () => {
     assert.match(ourTx, /<InstdAmt Ccy="EUR">25\.50<\/InstdAmt>/)
     assert.match(ourTx, /<IBAN>NL02ABNA0123456789<\/IBAN>/)
     assert.match(ourTx, /<Nm>Jose Muller Zn<\/Nm>/)
-    assert.match(ourTx, new RegExp(`<MndtId>${mandate.data.id.replace(/-/g, '')}</MndtId>`))
+    assert.match(ourTx, new RegExp(`<MndtId>${mandate.data.id.replace(/-/g, '').toUpperCase()}</MndtId>`))
+    assert.match(ourTx, new RegExp(`<DtOfSgntr>${mandate.data.consent_at.slice(0, 10)}</DtOfSgntr>`))
     // Our mandate was never collected before: its transaction sits in the FRST block.
     const frstBlock = xml.split('<PmtInf>').find((p) => p.includes('<SeqTp>FRST</SeqTp>'))!
     assert.ok(frstBlock.includes('<EndToEndId>TEST-SDD-1</EndToEndId>'))
@@ -1323,6 +1332,14 @@ describe('CIC Tennis Portal API Integration Suite', () => {
     assert.equal(del.status, 200)
     const pay2 = await apiReq(`/invoices/${inv2.id}/pay`, { method: 'POST', token: traineeToken, body: {} })
     assert.equal(pay2.status, 200)
+
+    // Revoked by the member: their open invoices are no longer collected.
+    assert.equal((await apiReq(`/mandates/${mandate.data.id}/revoke`, { method: 'POST', token: janToken, body: {} })).status, 403)
+    const rev = await apiReq(`/mandates/${mandate.data.id}/revoke`, { method: 'POST', token: traineeToken, body: {} })
+    assert.equal(rev.data.status, 'cancelled')
+    await mkInvoice('TEST-SDD-3')
+    const afterRevoke = await apiReq('/sepa/batches', { token: managerToken })
+    assert.equal(afterRevoke.data.collectible.count, 0)
   })
 
   it('28. Tikkie: creates a payment request and reconciles only verified-paid webhooks', async () => {

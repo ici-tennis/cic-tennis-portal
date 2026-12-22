@@ -255,6 +255,11 @@ export interface SepaMandate {
   status: MandateStatus;
   created_at: string;
   approved_at?: string;
+  reference?: string;
+  place?: string;
+  /** Set when the member agreed online; only these mandates are collected. */
+  consent_at?: string;
+  consent_text?: string;
   user?: User;
 }
 

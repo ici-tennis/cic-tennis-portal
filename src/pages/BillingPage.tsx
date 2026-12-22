@@ -6,13 +6,14 @@ import { isManager, formatCurrency, formatDate } from '../lib/utils'
 import { StatsCard } from '../components/StatsCard'
 import { Dialog, Button, Input, Select, Badge } from '../components/ui'
 import { CreditCard, Package, Receipt, Plus, Check, Download, ArrowUpRight, ArrowDownLeft, DollarSign, Loader2, X, RotateCcw, Pencil, Calculator } from 'lucide-react'
-import { generateInvoicePDF } from '../services/pdf'
+import { generateInvoicePDF, generateMandatePDF } from '../services/pdf'
 import { apiDownload } from '../services/api'
 import {
   useAcademyProfile,
   useBillingMutations,
   useInvoices,
   useMandates,
+  useMandateTerms,
   usePaymentConfig,
   usePaymentMethods,
   usePayouts,
@@ -50,7 +51,7 @@ export default function BillingPage() {
     updateInvoice,
     payInvoice,
     createMandate,
-    updateMandate,
+    revokeMandate,
     createPayout,
     calculatePayout,
     updatePayout,
@@ -66,6 +67,9 @@ export default function BillingPage() {
   const [invoiceOpen, setInvoiceOpen] = useState(false)
   const [mandateIban, setMandateIban] = useState('')
   const [mandateHolder, setMandateHolder] = useState('')
+  const [mandatePlace, setMandatePlace] = useState('')
+  const [mandateConsent, setMandateConsent] = useState(false)
+  const { data: mandateTerms } = useMandateTerms(mandateOpen)
   const [invClient, setInvClient] = useState('')
   const [invDesc, setInvDesc] = useState('')
   const [invAmount, setInvAmount] = useState('')
@@ -211,37 +215,47 @@ export default function BillingPage() {
           <div className="bg-[var(--color-surface)] rounded-xl border border-[var(--color-border)] divide-y divide-[var(--color-border)]">
             {myMandates.length === 0 ? (
               <p className="p-8 text-center text-[var(--color-text-tertiary)]">{t('billing.noMandates', 'Geen mandaten gevonden')}</p>
-            ) : myMandates.map((m) => (
-              <div key={m.id} className="flex items-center justify-between p-4">
+            ) : myMandates.map((m) => {
+              const signed = Boolean(m.consent_at)
+              const live = m.status === 'active' && signed
+              return (
+              <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
                 <div>
-                  <p className="text-sm font-medium">{m.account_holder}</p>
+                  <p className="text-sm font-medium">{m.account_holder}{manager && m.user ? ` · ${m.user.full_name}` : ''}</p>
                   <p className="text-xs text-[var(--color-text-secondary)] font-mono">{m.iban}</p>
-                  <p className="text-xs text-[var(--color-text-tertiary)]">{t('billing.created')}: {formatDate(m.created_at)}</p>
+                  <p className="text-xs text-[var(--color-text-tertiary)]">
+                    {signed ? `${t('billing.mandateReference')}: ${m.reference} · ${t('billing.mandateSigned')} ${formatDate(m.consent_at!)}` : `${t('billing.created')}: ${formatDate(m.created_at)}`}
+                  </p>
                 </div>
-                <div className="flex items-center gap-3">
-                  <Badge variant={m.status === 'active' ? 'success' : m.status === 'pending' ? 'warning' : 'danger'}>{m.status}</Badge>
-                  {manager && m.status === 'pending' && (
+                <div className="flex items-center gap-2">
+                  <Badge variant={live ? 'success' : m.status === 'cancelled' ? 'danger' : 'warning'}>
+                    {live ? t('billing.mandateActive') : m.status === 'cancelled' ? t('billing.mandateRevoked') : t('billing.mandateResign')}
+                  </Badge>
+                  {signed && m.consent_text && (
+                    <Button size="sm" variant="outline" onClick={() => generateMandatePDF(m.consent_text!, m.reference || m.id)}>
+                      <Download className="w-4 h-4" /> PDF
+                    </Button>
+                  )}
+                  {m.status !== 'cancelled' && (
                     <Button
                       size="sm"
-                      variant="secondary"
+                      variant="ghost"
                       onClick={async () => {
                         try {
-                          await updateMandate.mutateAsync({
-                            id: m.id,
-                            data: { status: 'active', approved_at: new Date().toISOString() },
-                          })
-                          toast.success(`${t('billing.mandateApproved')} ${m.account_holder}`)
+                          await revokeMandate.mutateAsync(m.id)
+                          toast.success(t('billing.mandateRevokedToast'))
                         } catch (err: any) {
                           toast.error(err.message)
                         }
                       }}
                     >
-                      <Check className="w-4 h-4" /> {t('common.approve')}
+                      <X className="w-4 h-4" /> {t('billing.revokeMandate')}
                     </Button>
                   )}
                 </div>
               </div>
-            ))}
+              )
+            })}
           </div>
         </div>
       )}
@@ -578,17 +592,22 @@ export default function BillingPage() {
         </form>
       </Dialog>
 
-      {/* SEPA Mandate Dialog */}
+      {/* SEPA Mandate Dialog: the member gives a recurring mandate online */}
       <Dialog open={mandateOpen} onClose={() => setMandateOpen(false)} title={t('billing.createMandate')}>
+        {mandateTerms && !mandateTerms.ready ? (
+          <p className="text-sm text-[var(--color-text-secondary)]">{t('billing.mandateNotReady')}</p>
+        ) : (
         <form
           onSubmit={async (e) => {
             e.preventDefault()
             setProcessing(true)
             try {
-              await createMandate.mutateAsync({ iban: mandateIban, account_holder: mandateHolder })
+              await createMandate.mutateAsync({ iban: mandateIban, account_holder: mandateHolder, place: mandatePlace, consent: true })
               setMandateOpen(false)
               setMandateIban('')
               setMandateHolder('')
+              setMandatePlace('')
+              setMandateConsent(false)
               toast.success(t('billing.sepaCreated'))
             } catch (err: any) {
               toast.error(err.message)
@@ -596,13 +615,31 @@ export default function BillingPage() {
           }}
           className="space-y-4"
         >
-          <Input label={t('billing.iban')} placeholder="NL00BANK0000000000" value={mandateIban} onChange={(e) => setMandateIban(e.target.value.toUpperCase())} required pattern="^[A-Z]{2}[0-9]{2}[A-Z0-9]{4,30}$" />
+          {mandateTerms && (
+            <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-secondary)] p-3 text-xs space-y-2">
+              <p className="font-semibold text-sm">{t('billing.mandateTitle')}</p>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+                <dt className="text-[var(--color-text-secondary)]">{t('billing.creditorName')}</dt><dd>{mandateTerms.creditor_name}</dd>
+                {mandateTerms.creditor_address && (<><dt className="text-[var(--color-text-secondary)]">{t('billing.creditorAddress')}</dt><dd>{mandateTerms.creditor_address}</dd></>)}
+                <dt className="text-[var(--color-text-secondary)]">Incassant-ID</dt><dd className="font-mono">{mandateTerms.creditor_id}</dd>
+                <dt className="text-[var(--color-text-secondary)]">{t('billing.mandateReference')}</dt><dd>{t('billing.mandateReferenceLater')}</dd>
+              </dl>
+              <p>{mandateTerms.authorisation}</p>
+            </div>
+          )}
           <Input label={t('billing.accountHolder')} value={mandateHolder} onChange={(e) => setMandateHolder(e.target.value)} required />
+          <Input label={t('billing.iban')} placeholder="NL00BANK0000000000" value={mandateIban} onChange={(e) => setMandateIban(e.target.value.toUpperCase())} required pattern="^[A-Z]{2}[0-9]{2}[A-Z0-9 ]{4,40}$" />
+          <Input label={t('billing.mandatePlace')} value={mandatePlace} onChange={(e) => setMandatePlace(e.target.value)} required />
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={mandateConsent} onChange={(e) => setMandateConsent(e.target.checked)} required />
+            <span>{t('billing.mandateConsent', { name: mandateTerms?.creditor_name || '' })}</span>
+          </label>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" type="button" onClick={() => setMandateOpen(false)}>{t('common.cancel')}</Button>
-            <Button type="submit" disabled={processing}>{processing ? <Loader2 className="w-4 h-4 animate-spin" /> : null} {t('billing.createMandate')}</Button>
+            <Button type="submit" disabled={processing || !mandateConsent || !mandateTerms}>{processing ? <Loader2 className="w-4 h-4 animate-spin" /> : null} {t('billing.signMandate')}</Button>
           </div>
         </form>
+        )}
       </Dialog>
 
       {/* Wero Setup Dialog */}
