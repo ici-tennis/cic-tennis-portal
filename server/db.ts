@@ -596,6 +596,7 @@ export function initializeDatabase() {
   ensureColumn('user_packages', 'auto_renewed', 'INTEGER NOT NULL DEFAULT 0')
   ensureColumn('packages', 'no_membership', 'INTEGER NOT NULL DEFAULT 0')
   if (ensureColumn('clubs', 'sort_order', 'INTEGER NOT NULL DEFAULT 0')) seedClubOrder()
+  addClubOnce('club-heb-durf', 'T.V. Heb Durf', 'Sportpark 9, 1121 MS Landsmeer', 'heb durf', 'anonymus')
 
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_bookings_date_coach ON bookings(date, coach_id);
@@ -614,6 +615,26 @@ function ensureColumn(table: string, colName: string, colDef: string): boolean {
   if (cols.some((c) => c.name === colName)) return false
   db.exec(`ALTER TABLE ${table} ADD COLUMN ${colName} ${colDef}`)
   return true
+}
+
+// Adds one of the academy's clubs to the live portal, once (a flag in academy_settings), so that
+// deleting or renaming it in the portal later is respected. Only where the academy's real clubs are
+// (the club named in `before` exists); it gets the place just before that club in the website order.
+function addClubOnce(flag: string, name: string, location: string, match: string, before: string) {
+  const key = `seed:${flag}`
+  if (db.prepare('SELECT 1 FROM academy_settings WHERE key = ?').get(key)) return
+  const clubs = db.prepare('SELECT id, name, sort_order FROM clubs').all() as { id: string; name: string; sort_order: number }[]
+  const next = clubs.find((c) => c.name.toLowerCase().includes(before))
+  if (!next) return
+  db.transaction(() => {
+    if (!clubs.some((c) => c.name.toLowerCase().includes(match))) {
+      const prev = Math.max(0, ...clubs.filter((c) => c.sort_order < next.sort_order).map((c) => c.sort_order))
+      db.prepare('INSERT INTO clubs (id, name, location, sort_order) VALUES (?, ?, ?, ?)').run(
+        crypto.randomUUID(), name, location, Math.floor((prev + next.sort_order) / 2) || next.sort_order - 1,
+      )
+    }
+    db.prepare("INSERT INTO academy_settings (key, value, updated_at) VALUES (?, '1', datetime('now'))").run(key)
+  })()
 }
 
 // Runs once, when clubs.sort_order is first added: puts the academy's clubs in the
