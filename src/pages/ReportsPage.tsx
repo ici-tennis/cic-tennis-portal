@@ -20,8 +20,17 @@ export default function ReportsPage() {
   const { data: summary, isLoading } = useReportSummary(dateRange)
   const { data: utilization } = useUtilizationReport(dateRange)
 
+  // The last five calendar quarters, newest first (VAT returns are per quarter).
+  const quarters = Array.from({ length: 5 }, (_, i) => {
+    const now = new Date()
+    const q = Math.floor(now.getMonth() / 3) - i
+    const year = now.getFullYear() + Math.floor(q / 4)
+    const n = ((q % 4) + 4) % 4 + 1
+    return { value: `${year}-Q${n}`, label: `Q${n} ${year}` }
+  })
   const dateLabel =
-    dateRange === 'all'
+    quarters.find((q) => q.value === dateRange)?.label ??
+    (dateRange === 'all'
       ? t('common.all')
       : dateRange === 'week'
         ? t('reports.thisWeek')
@@ -29,7 +38,8 @@ export default function ReportsPage() {
           ? t('reports.thisMonth')
           : dateRange === 'quarter'
             ? t('reports.thisQuarter')
-            : t('reports.thisYear')
+            : t('reports.thisYear'))
+  const vatBreakdown = summary?.vat_breakdown ?? []
 
   const incomeData = summary?.income_data ?? []
   const expenseData = summary?.expense_data ?? []
@@ -89,6 +99,7 @@ export default function ReportsPage() {
               { value: 'month', label: t('reports.thisMonth') },
               { value: 'quarter', label: t('reports.thisQuarter') },
               { value: 'year', label: t('reports.thisYear') },
+              ...quarters,
             ]}
           />
           <Button variant="secondary" size="sm" onClick={handleExport}>
@@ -273,11 +284,11 @@ export default function ReportsPage() {
                 <h3 className="font-semibold mb-4">{t('reports.vatOverview')}</h3>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="p-4 rounded-lg bg-primary-50 dark:bg-primary-900/20">
-                    <p className="text-xs text-[var(--color-text-tertiary)]">{t('reports.vatOnIncome')} (21%)</p>
+                    <p className="text-xs text-[var(--color-text-tertiary)]">{t('reports.vatOnIncome')}</p>
                     <p className="text-xl font-bold text-primary-600">{formatCurrency(vatOnIncome)}</p>
                   </div>
                   <div className="p-4 rounded-lg bg-red-50 dark:bg-red-900/20">
-                    <p className="text-xs text-[var(--color-text-tertiary)]">{t('reports.inputTax')} (21%)</p>
+                    <p className="text-xs text-[var(--color-text-tertiary)]">{t('reports.inputTax')}</p>
                     <p className="text-xl font-bold text-red-600">{formatCurrency(inputTax)}</p>
                   </div>
                   <div className="p-4 rounded-lg bg-blue-50 dark:bg-blue-900/20">
@@ -286,6 +297,45 @@ export default function ReportsPage() {
                   </div>
                 </div>
               </div>
+              {vatBreakdown.map((c) => (
+                <div key={c.billing_profile_id} className="bg-[var(--color-surface)] rounded-xl border border-[var(--color-border)] overflow-hidden">
+                  <div className="px-4 py-3 border-b border-[var(--color-border)]">
+                    <h3 className="font-semibold">{c.label}{c.company_name ? ` — ${c.company_name}` : ''}</h3>
+                    {c.vat_number && <p className="text-xs text-[var(--color-text-tertiary)]">{t('reports.vatNumber')}: {c.vat_number}</p>}
+                  </div>
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="bg-[var(--color-surface-secondary)] text-xs text-[var(--color-text-tertiary)]">
+                        <th className="px-4 py-2 text-left font-medium">{t('reports.vatRate')}</th>
+                        <th className="px-4 py-2 text-right font-medium">{t('reports.revenueExVat')}</th>
+                        <th className="px-4 py-2 text-right font-medium">{t('reports.vat')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {c.rates.length === 0 && (
+                        <tr><td colSpan={3} className="px-4 py-3 text-[var(--color-text-tertiary)]">{t('reports.noInvoices')}</td></tr>
+                      )}
+                      {c.rates.map((r) => (
+                        <tr key={r.rate} className="border-t border-[var(--color-border)]">
+                          <td className="px-4 py-2">{r.rate}%</td>
+                          <td className="px-4 py-2 text-right">{formatCurrency(r.net)}</td>
+                          <td className="px-4 py-2 text-right">{formatCurrency(r.vat)}</td>
+                        </tr>
+                      ))}
+                      {c.input_tax > 0 && (
+                        <tr className="border-t border-[var(--color-border)]">
+                          <td className="px-4 py-2" colSpan={2}>{t('reports.inputTax')} ({t('reports.estimate')})</td>
+                          <td className="px-4 py-2 text-right">− {formatCurrency(c.input_tax)}</td>
+                        </tr>
+                      )}
+                      <tr className="border-t border-[var(--color-border)] font-semibold">
+                        <td className="px-4 py-2" colSpan={2}>{t('reports.vatPayable')}</td>
+                        <td className="px-4 py-2 text-right">{formatCurrency(c.vat_payable)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              ))}
               <Button
                 variant="secondary"
                 onClick={() => {
@@ -296,11 +346,22 @@ export default function ReportsPage() {
                       {
                         heading: t('reports.vatOverview'),
                         rows: [
-                          { label: `${t('reports.vatOnIncome')} (21%)`, value: formatCurrency(vatOnIncome) },
-                          { label: `${t('reports.inputTax')} (21%)`, value: formatCurrency(inputTax) },
+                          { label: t('reports.vatOnIncome'), value: formatCurrency(vatOnIncome) },
+                          { label: t('reports.inputTax'), value: formatCurrency(inputTax) },
                           { label: t('reports.vatPayable'), value: formatCurrency(vatPayable) },
                         ],
                       },
+                      ...vatBreakdown.map((c) => ({
+                        heading: `${c.label}${c.company_name ? ` — ${c.company_name}` : ''}${c.vat_number ? ` (${c.vat_number})` : ''}`,
+                        rows: [
+                          ...c.rates.flatMap((r) => [
+                            { label: `${t('reports.revenueExVat')} ${r.rate}%`, value: formatCurrency(r.net) },
+                            { label: `${t('reports.vat')} ${r.rate}%`, value: formatCurrency(r.vat) },
+                          ]),
+                          ...(c.input_tax > 0 ? [{ label: `${t('reports.inputTax')} (${t('reports.estimate')})`, value: `- ${formatCurrency(c.input_tax)}` }] : []),
+                          { label: t('reports.vatPayable'), value: formatCurrency(c.vat_payable) },
+                        ],
+                      })),
                       { heading: t('reports.income'), rows: incomeData.map((d) => ({ label: d.category, value: formatCurrency(d.amount) })) },
                       { heading: t('reports.expenses'), rows: expenseData.map((d) => ({ label: d.category, value: formatCurrency(d.amount) })) },
                     ],

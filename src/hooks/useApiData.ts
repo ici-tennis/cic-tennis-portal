@@ -86,6 +86,17 @@ export interface ReportSummary {
   vat_on_income: number
   input_tax: number
   vat_payable: number
+  /** VAT per company and rate, for the VAT return of each company. */
+  vat_breakdown?: {
+    billing_profile_id: BillingProfileId
+    label: string
+    company_name: string
+    vat_number: string
+    rates: { rate: number; net: number; vat: number }[]
+    vat_on_income: number
+    input_tax: number
+    vat_payable: number
+  }[]
   active_users: number
   vip_members: number
   invoices_paid: number
