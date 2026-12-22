@@ -383,6 +383,8 @@ export const en = {
     company: 'Company',
     mandateCompany: 'Mandate for',
     dueDateDefault: 'empty = company payment term',
+    vatRate: 'VAT rate',
+    vatDefault: 'Company default',
     mandateTitle: 'Recurring SEPA direct debit mandate',
     creditorName: 'Creditor name',
     creditorAddress: 'Creditor address',

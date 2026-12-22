@@ -1387,6 +1387,15 @@ describe('CIC Tennis Portal API Integration Suite', () => {
     })
     assert.equal(Number(inv2.data.invoice_number.slice(-4)), Number(inv.data.invoice_number.slice(-4)) + 1)
     assert.equal((await apiReq('/invoices', { method: 'POST', token: managerToken, body: { user_id: '3', amount: 1, billing_profile_id: 'x' } })).status, 400)
+    // Per-invoice rate: the same company sometimes bills 21% instead of its default 9%.
+    const inv21 = await apiReq('/invoices', {
+      method: 'POST',
+      token: managerToken,
+      body: { user_id: '3', amount: 121, description: 'Shirt', status: 'sent', billing_profile_id: 'sales', vat_rate: 21 },
+    })
+    assert.equal(inv21.data.vat_amount, 21)
+    assert.equal(inv.data.vat_amount, 9, 'default stays the company rate')
+    assert.equal((await apiReq('/invoices', { method: 'POST', token: managerToken, body: { user_id: '3', amount: 1, vat_rate: 'x' } })).status, 400)
 
     // Online payment goes to the lessons company only; sales invoices are paid by transfer.
     const pay = await apiReq(`/invoices/${inv.data.id}/pay`, { method: 'POST', token: traineeToken, body: {} })
@@ -1425,14 +1434,14 @@ describe('CIC Tennis Portal API Integration Suite', () => {
     assert.match(xml, /<IBAN>NL20INGB0001234567<\/IBAN>/)
     assert.ok(!xml.includes('Ballen'))
 
-    // A recurring sales mandate does not replace the one-off, and picks up the other invoice.
+    // A recurring sales mandate does not replace the one-off, and picks up the other open invoices.
     const rec = await sign({ mandate_type: 'recurring' })
     assert.equal(rec.status, 201, rec.text)
     assert.match(rec.data.consent_text, /^DOORLOPENDE SEPA-MACHTIGING/)
     const mine = await apiReq('/mandates', { token: traineeToken })
     assert.equal(mine.data.find((m: any) => m.id === oneOff.data.id).status, 'active')
     const after = await apiReq('/sepa/batches', { token: managerToken })
-    assert.equal(after.data.collectible.sales.count, 1)
+    assert.equal(after.data.collectible.sales.count, 2, 'Ballen + Shirt')
 
     // Confirming the OOFF batch does not mark the recurring mandate as collected (next is still FRST).
     await apiReq(`/sepa/batches/${batch.data.id}/confirm`, { method: 'POST', token: managerToken, body: {} })

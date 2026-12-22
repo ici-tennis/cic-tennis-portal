@@ -89,6 +89,7 @@ export default function BillingPage() {
   const [invDesc, setInvDesc] = useState('')
   const [invAmount, setInvAmount] = useState('')
   const [invDue, setInvDue] = useState('')
+  const [invVat, setInvVat] = useState('')
   const [processing, setProcessing] = useState(false)
   const [weroPhone, setWeroPhone] = useState('')
   const [weroOpen, setWeroOpen] = useState(false)
@@ -729,12 +730,14 @@ export default function BillingPage() {
                 status: 'sent',
                 billing_profile_id: invProfile,
                 ...(invDue ? { due_date: invDue } : {}),
-              })
+                ...(invVat ? { vat_rate: Number(invVat) } : {}),
+              } as Partial<Invoice> & { vat_rate?: number })
               setInvoiceOpen(false)
               setInvClient('')
               setInvDesc('')
               setInvAmount('')
               setInvDue('')
+              setInvVat('')
               toast.success(`${t('billing.invoiceCreated')} — ${created.invoice_number}`)
             } catch (err: any) {
               toast.error(err.message)
@@ -753,6 +756,17 @@ export default function BillingPage() {
             value={invProfile}
             onChange={(e) => setInvProfile(e.target.value as 'lessons' | 'sales')}
             options={billingProfiles.map((p) => ({ value: p.id, label: `${p.label}${p.company_name ? ` — ${p.company_name}` : ''} (${p.vat_rate}% btw)` }))}
+          />
+          <Select
+            label={t('billing.vatRate')}
+            value={invVat}
+            onChange={(e) => setInvVat(e.target.value)}
+            options={[
+              { value: '', label: `${t('billing.vatDefault')} (${billingProfiles.find((p) => p.id === invProfile)?.vat_rate ?? 21}%)` },
+              { value: '21', label: '21%' },
+              { value: '9', label: '9%' },
+              { value: '0', label: '0%' },
+            ]}
           />
           <Input label={t('common.description')} value={invDesc} onChange={(e) => setInvDesc(e.target.value)} required />
           <div className="grid grid-cols-2 gap-4">

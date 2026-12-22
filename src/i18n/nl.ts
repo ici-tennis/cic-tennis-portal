@@ -383,6 +383,8 @@ export const nl = {
     company: 'Bedrijf',
     mandateCompany: 'Machtiging voor',
     dueDateDefault: 'leeg = betaaltermijn van het bedrijf',
+    vatRate: 'Btw-tarief',
+    vatDefault: 'Standaard van het bedrijf',
     mandateTitle: 'Doorlopende SEPA-machtiging',
     creditorName: 'Naam incassant',
     creditorAddress: 'Adres incassant',

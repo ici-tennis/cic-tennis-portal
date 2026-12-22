@@ -2933,11 +2933,16 @@ app.post('/api/invoices', requireAuth, requireRole('manager', 'owner'), (req, re
     return res.status(400).json({ error: 'Invalid billing_profile_id' })
   }
   const profile = getBillingProfile(i.billing_profile_id)
+  const hasRate = i.vat_rate !== undefined && i.vat_rate !== null && i.vat_rate !== ''
+  const vatRate = hasRate ? Number(i.vat_rate) : profile.vat_rate
+  if (!Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100) {
+    return res.status(400).json({ error: 'Invalid vat_rate' })
+  }
   const amount = Number(i.amount) || 0
   const vatAmount =
     i.vat_amount !== undefined && i.vat_amount !== null && i.vat_amount !== ''
       ? Number(i.vat_amount)
-      : vatFromGross(amount, profile.vat_rate)
+      : vatFromGross(amount, vatRate)
   const invoiceNumber =
     typeof i.invoice_number === 'string' && i.invoice_number.trim()
       ? i.invoice_number.trim()
