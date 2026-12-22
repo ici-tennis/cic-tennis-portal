@@ -10,6 +10,8 @@ import { getInitials, isManager, formatDateTime } from '../lib/utils'
 import { apiDownload } from '../services/api'
 import {
   useAdminBillingSettings,
+  useAdminBillingProfiles,
+  useUpdateBillingProfile,
   useAdminSystem,
   useRunBackup,
   useRunReminders,
@@ -18,6 +20,7 @@ import {
   useUsers,
   useUserSettings,
 } from '../hooks/useApiData'
+import type { BillingProfileAdmin } from '../hooks/useApiData'
 import { User, Lock, Bell, Settings as SettingsIcon, Moon, Sun, Save, Camera, Eye, EyeOff, Clock, Server, Database, Download, Mail, CreditCard, ShieldCheck, Copy, Trash2 } from 'lucide-react'
 
 type Tab = 'profile' | 'security' | 'notifications' | 'preferences' | 'billing' | 'system'
@@ -54,13 +57,6 @@ export default function SettingsPage() {
   const [showNewPassword, setShowNewPassword] = useState(false)
 
   // Academy billing & gateway state
-  const [companyName, setCompanyName] = useState('')
-  const [companyAddress, setCompanyAddress] = useState('')
-  const [companyIban, setCompanyIban] = useState('')
-  const [kvkNumber, setKvkNumber] = useState('')
-  const [creditorId, setCreditorId] = useState('')
-  const [vatNumber, setVatNumber] = useState('')
-  const [invoiceFooter, setInvoiceFooter] = useState('')
   const [paymentProvider, setPaymentProvider] = useState<'auto' | 'mollie' | 'stripe' | 'tikkie' | 'direct'>('auto')
   const [emailFrom, setEmailFrom] = useState('')
   const [mollieKeyInput, setMollieKeyInput] = useState('')
@@ -147,13 +143,6 @@ export default function SettingsPage() {
 
   useEffect(() => {
     if (!billingSettings) return
-    setCompanyName(billingSettings.company_name || '')
-    setCompanyAddress(billingSettings.company_address || '')
-    setCompanyIban(billingSettings.iban || '')
-    setKvkNumber(billingSettings.kvk_number || '')
-    setCreditorId(billingSettings.sepa_creditor_id || '')
-    setVatNumber(billingSettings.vat_number || '')
-    setInvoiceFooter(billingSettings.invoice_footer || '')
     setPaymentProvider(billingSettings.payment_provider || 'auto')
     setTikkieSandbox(billingSettings.tikkie_sandbox ?? true)
     setEmailFrom(billingSettings.email_from || '')
@@ -538,19 +527,13 @@ export default function SettingsPage() {
           )}
 
           {/* Billing & Integrations (Managers / Owners) */}
+          {tab === 'billing' && isMgr && <BillingProfilesSection />}
           {tab === 'billing' && isMgr && (
             <form
               onSubmit={async (e) => {
                 e.preventDefault()
                 try {
                   const saved = await updateBillingSettings.mutateAsync({
-                    company_name: companyName,
-                    company_address: companyAddress,
-                    iban: companyIban,
-                    kvk_number: kvkNumber,
-                    sepa_creditor_id: creditorId,
-                    vat_number: vatNumber,
-                    invoice_footer: invoiceFooter,
                     payment_provider: paymentProvider,
                     email_from: emailFrom,
                     ...(mollieKeyInput.trim() ? { mollie_api_key: mollieKeyInput.trim() } : {}),
@@ -573,60 +556,6 @@ export default function SettingsPage() {
               }}
               className="space-y-6"
             >
-              {/* Company & Invoice Profile */}
-              <div className="bg-[var(--color-surface)] rounded-xl border border-[var(--color-border)] p-6 space-y-4">
-                <div>
-                  <h2 className="text-lg font-semibold">{t('billingSettings.companySection')}</h2>
-                  <p className="text-xs text-[var(--color-text-secondary)]">{t('billingSettings.companyHint')}</p>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <Input
-                    label={t('billingSettings.companyName')}
-                    value={companyName}
-                    onChange={(e) => setCompanyName(e.target.value)}
-                    placeholder="CIC Tennis Academy"
-                  />
-                  <Input
-                    label={t('billingSettings.iban')}
-                    value={companyIban}
-                    onChange={(e) => setCompanyIban(e.target.value.toUpperCase())}
-                    placeholder="NL91 ABNA 0417 1643 00"
-                  />
-                  <Input
-                    label={t('billingSettings.companyAddress')}
-                    value={companyAddress}
-                    onChange={(e) => setCompanyAddress(e.target.value)}
-                    placeholder="Sportlaan 1, 1076 AB Amsterdam"
-                  />
-                  <div className="grid grid-cols-2 gap-3">
-                    <Input
-                      label={t('billingSettings.kvkNumber')}
-                      value={kvkNumber}
-                      onChange={(e) => setKvkNumber(e.target.value)}
-                      placeholder="12345678"
-                    />
-                    <Input
-                      label={t('billingSettings.vatNumber')}
-                      value={vatNumber}
-                      onChange={(e) => setVatNumber(e.target.value)}
-                      placeholder="NL123456789B01"
-                    />
-                  </div>
-                </div>
-                <Input
-                  label={t('billingSettings.creditorId')}
-                  value={creditorId}
-                  onChange={(e) => setCreditorId(e.target.value.toUpperCase())}
-                  placeholder="NL00ZZZ123456780000"
-                />
-                <Input
-                  label={t('billingSettings.invoiceFooter')}
-                  value={invoiceFooter}
-                  onChange={(e) => setInvoiceFooter(e.target.value)}
-                  placeholder="Betaling binnen 14 dagen o.v.v. het factuurnummer."
-                />
-              </div>
-
               {/* Payment Gateway Keys */}
               <div className="bg-[var(--color-surface)] rounded-xl border border-[var(--color-border)] p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -667,6 +596,7 @@ export default function SettingsPage() {
                     </div>
                     <Input
                       type="password"
+                      autoComplete="new-password"
                       label={t('billingSettings.mollieKey')}
                       value={mollieKeyInput}
                       onChange={(e) => setMollieKeyInput(e.target.value)}
@@ -697,6 +627,7 @@ export default function SettingsPage() {
                     </div>
                     <Input
                       type="password"
+                      autoComplete="new-password"
                       label={t('billingSettings.stripeKey')}
                       value={stripeKeyInput}
                       onChange={(e) => setStripeKeyInput(e.target.value)}
@@ -746,6 +677,7 @@ export default function SettingsPage() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <Input
                       type="password"
+                      autoComplete="new-password"
                       label={t('billingSettings.tikkieKey')}
                       value={tikkieKeyInput}
                       onChange={(e) => setTikkieKeyInput(e.target.value)}
@@ -758,6 +690,7 @@ export default function SettingsPage() {
                     ) : (
                       <Input
                         type="password"
+                      autoComplete="new-password"
                         label={t('billingSettings.tikkieAppToken')}
                         value={tikkieTokenInput}
                         onChange={(e) => setTikkieTokenInput(e.target.value)}
@@ -824,6 +757,7 @@ export default function SettingsPage() {
                   <div className="space-y-2">
                     <Input
                       type="password"
+                      autoComplete="new-password"
                       label={t('billingSettings.resendKey')}
                       value={resendKeyInput}
                       onChange={(e) => setResendKeyInput(e.target.value)}
@@ -1079,5 +1013,94 @@ export default function SettingsPage() {
         </div>
       </div>
     </div>
+  )
+}
+
+// One card per company: its details appear on that company's invoices, its
+// Incassant-ID and IBAN on its mandates and direct debit files.
+function BillingProfilesSection() {
+  const { t } = useTranslation()
+  const { data: profiles = [] } = useAdminBillingProfiles()
+  return (
+    <div className="space-y-6 mb-6">
+      {profiles.map((p) => (
+        <BillingProfileCard key={p.id} profile={p} />
+      ))}
+      <p className="text-xs text-[var(--color-text-secondary)]">{t('billingSettings.profilesHint')}</p>
+    </div>
+  )
+}
+
+function BillingProfileCard({ profile }: { profile: BillingProfileAdmin }) {
+  const { t } = useTranslation()
+  const toast = useToast()
+  const update = useUpdateBillingProfile()
+  const [f, setF] = useState({ ...profile, vat_rate: String(profile.vat_rate), payment_term_days: String(profile.payment_term_days) })
+  useEffect(() => {
+    setF({ ...profile, vat_rate: String(profile.vat_rate), payment_term_days: String(profile.payment_term_days) })
+  }, [profile])
+  const field = (key: keyof typeof f, label: string, extra: Record<string, unknown> = {}) => (
+    <Input label={label} value={String(f[key] ?? '')} onChange={(e) => setF({ ...f, [key]: e.target.value })} autoComplete="off" {...extra} />
+  )
+  return (
+    <form
+      className="bg-[var(--color-surface)] rounded-xl border border-[var(--color-border)] p-6 space-y-4"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        try {
+          await update.mutateAsync({
+            id: profile.id,
+            data: {
+              company_name: f.company_name,
+              company_address: f.company_address,
+              kvk_number: f.kvk_number,
+              vat_number: f.vat_number,
+              iban: f.iban,
+              sepa_creditor_id: f.sepa_creditor_id,
+              vat_rate: Number(f.vat_rate),
+              invoice_footer: f.invoice_footer,
+              invoice_prefix: f.invoice_prefix,
+              payment_term_days: Number(f.payment_term_days),
+              online_payments: Boolean(Number(f.online_payments)),
+            },
+          })
+          toast.success(t('billingSettings.savedToast'))
+        } catch (err: any) {
+          toast.error(err.message)
+        }
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">{profile.label}</h2>
+        <Badge variant={profile.iban && profile.company_name ? 'success' : 'warning'}>
+          {profile.iban && profile.company_name ? t('billingSettings.configured') : t('billingSettings.notConfigured')}
+        </Badge>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {field('company_name', t('billingSettings.companyName'))}
+        {field('company_address', t('billingSettings.companyAddress'))}
+        {field('kvk_number', t('billingSettings.kvkNumber'))}
+        {field('vat_number', t('billingSettings.vatNumber'))}
+        <Input label={t('billingSettings.iban')} value={f.iban} onChange={(e) => setF({ ...f, iban: e.target.value.toUpperCase() })} autoComplete="off" />
+        <Input label={t('billingSettings.creditorId')} value={f.sepa_creditor_id} onChange={(e) => setF({ ...f, sepa_creditor_id: e.target.value.toUpperCase() })} autoComplete="off" />
+        {field('vat_rate', t('billingSettings.vatRate'), { type: 'number', min: 0, max: 100, step: '0.1' })}
+        {field('payment_term_days', t('billingSettings.paymentTerm'), { type: 'number', min: 0, max: 365 })}
+        {field('invoice_prefix', t('billingSettings.invoicePrefix'))}
+        <label className="flex items-center gap-2 text-sm self-end pb-2">
+          <input
+            type="checkbox"
+            checked={Boolean(Number(f.online_payments))}
+            onChange={(e) => setF({ ...f, online_payments: e.target.checked ? 1 : 0 })}
+          />
+          {t('billingSettings.onlinePayments')}
+        </label>
+      </div>
+      {field('invoice_footer', t('billingSettings.invoiceFooter'))}
+      <div className="flex justify-end">
+        <Button type="submit" size="sm" disabled={update.isPending}>
+          <Save className="w-4 h-4" /> {t('common.save')}
+        </Button>
+      </div>
+    </form>
   )
 }

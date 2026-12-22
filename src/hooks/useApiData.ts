@@ -175,7 +175,7 @@ export const QK = {
   playerVideos: (playerId?: string) => ['player-videos', playerId] as const,
   playerAchievements: (playerId?: string) => ['player-achievements', playerId] as const,
   teams: ['teams'] as const,
-  academyProfile: ['academy-profile'] as const,
+  billingProfiles: ['billing-profiles'] as const,
   billingSettings: ['billing-settings'] as const,
 }
 
@@ -273,6 +273,7 @@ export function useMandates() {
 
 export interface SepaBatch {
   id: string
+  billing_profile_id: BillingProfileId
   msg_id: string
   collection_date: string
   tx_count: number
@@ -287,7 +288,7 @@ export function useSepaBatches(enabled = true) {
   return useQuery({
     queryKey: QK.sepaBatches,
     queryFn: () =>
-      api.get<{ batches: SepaBatch[]; collectible: { count: number; total: number } }>('/sepa/batches'),
+      api.get<{ batches: SepaBatch[]; collectible: Record<BillingProfileId, { count: number; total: number }> }>('/sepa/batches'),
     enabled: session && enabled,
   })
 }
@@ -301,8 +302,8 @@ export function useSepaBatchMutations() {
   }
   return {
     createBatch: useMutation({
-      mutationFn: (collection_date: string) =>
-        api.post<SepaBatch & { skipped_invalid_iban: number }>('/sepa/batches', { collection_date }),
+      mutationFn: (body: { collection_date: string; billing_profile_id: BillingProfileId }) =>
+        api.post<SepaBatch & { skipped_invalid_iban: number }>('/sepa/batches', body),
       onSuccess,
     }),
     confirmBatch: useMutation({
@@ -321,9 +322,18 @@ export function useMandateTerms(enabled = true) {
   return useQuery({
     queryKey: ['mandateTerms'],
     queryFn: () =>
-      api.get<{ creditor_name: string; creditor_address: string; creditor_id: string; authorisation: string; ready: boolean }>(
-        '/mandates/terms',
-      ),
+      api.get<
+        {
+          billing_profile_id: BillingProfileId
+          label: string
+          creditor_name: string
+          creditor_address: string
+          creditor_id: string
+          authorisation: string
+          authorisation_one_off: string
+          ready: boolean
+        }[]
+      >('/mandates/terms'),
     enabled: session && enabled,
   })
 }
@@ -632,7 +642,7 @@ export function useBillingMutations() {
       onSuccess: () => qc.invalidateQueries({ queryKey: QK.transactions }),
     }),
     createMandate: useMutation({
-      mutationFn: (payload: { iban: string; account_holder: string; place: string; consent: true }) =>
+      mutationFn: (payload: { iban: string; account_holder: string; place: string; consent: true; billing_profile_id: BillingProfileId; mandate_type: 'recurring' | 'one_off'; invoice_id?: string }) =>
         api.post<SepaMandate>('/mandates', payload),
       onSuccess: () => qc.invalidateQueries({ queryKey: QK.mandates }),
     }),
@@ -1824,16 +1834,31 @@ export function useTeamMutations() {
 
 // ─── Academy Billing & Gateway Settings ──────────────────────────────────────
 
-export interface AcademyProfile {
+export type BillingProfileId = 'lessons' | 'sales'
+
+/** Company details per billing profile, as shown on invoices and mandate forms. */
+export interface BillingProfilePublic {
+  id: BillingProfileId
+  label: string
   company_name: string
   company_address: string
-  iban: string
   kvk_number: string
   vat_number: string
+  iban: string
+  sepa_creditor_id: string
+  vat_rate: number
   invoice_footer: string
+  online_payments: boolean
 }
 
-export interface AdminBillingSettings extends AcademyProfile {
+export interface BillingProfileAdmin extends Omit<BillingProfilePublic, 'online_payments'> {
+  invoice_prefix: string
+  payment_term_days: number
+  online_payments: number
+  next_invoice_seq: number
+}
+
+export interface AdminBillingSettings {
   payment_provider: 'auto' | 'mollie' | 'stripe' | 'tikkie' | 'direct'
   email_from: string
   mollie_configured: boolean
@@ -1842,7 +1867,6 @@ export interface AdminBillingSettings extends AcademyProfile {
   stripe_masked: string
   resend_configured: boolean
   resend_masked: string
-  sepa_creditor_id: string
   tikkie_configured: boolean
   tikkie_masked: string
   tikkie_app_token_configured: boolean
@@ -1856,12 +1880,34 @@ export interface AdminBillingSettings extends AcademyProfile {
   }
 }
 
-export function useAcademyProfile() {
+export function useBillingProfiles() {
   const { session } = useAuth()
   return useQuery({
-    queryKey: QK.academyProfile,
-    queryFn: () => api.get<AcademyProfile>('/academy-profile'),
+    queryKey: QK.billingProfiles,
+    queryFn: () => api.get<BillingProfilePublic[]>('/billing-profiles'),
     enabled: session,
+  })
+}
+
+export function useAdminBillingProfiles(enabled = true) {
+  const { session } = useAuth()
+  return useQuery({
+    queryKey: ['admin-billing-profiles'],
+    queryFn: () => api.get<BillingProfileAdmin[]>('/admin/billing-profiles'),
+    enabled: session && enabled,
+  })
+}
+
+export function useUpdateBillingProfile() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, data }: { id: BillingProfileId; data: Partial<Omit<BillingProfileAdmin, 'online_payments'>> & { online_payments?: boolean } }) =>
+      api.put<BillingProfileAdmin>(`/admin/billing-profiles/${id}`, data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin-billing-profiles'] })
+      qc.invalidateQueries({ queryKey: QK.billingProfiles })
+      qc.invalidateQueries({ queryKey: ['mandateTerms'] })
+    },
   })
 }
 
@@ -1878,12 +1924,6 @@ export function useUpdateBillingSettings() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (payload: {
-      company_name?: string
-      company_address?: string
-      iban?: string
-      kvk_number?: string
-      vat_number?: string
-      invoice_footer?: string
       payment_provider?: 'auto' | 'mollie' | 'stripe' | 'tikkie' | 'direct'
       email_from?: string
       mollie_api_key?: string
@@ -1893,14 +1933,12 @@ export function useUpdateBillingSettings() {
       clear_stripe_key?: boolean
       clear_resend_key?: boolean
       tikkie_api_key?: string
-      sepa_creditor_id?: string
       tikkie_app_token?: string
       tikkie_sandbox?: boolean
       clear_tikkie_key?: boolean
     }) => api.put<AdminBillingSettings>('/admin/billing-settings', payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: QK.billingSettings })
-      qc.invalidateQueries({ queryKey: QK.academyProfile })
       qc.invalidateQueries({ queryKey: QK.paymentConfig })
       qc.invalidateQueries({ queryKey: QK.adminSystem })
     },

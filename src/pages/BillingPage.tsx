@@ -9,7 +9,7 @@ import { CreditCard, Package, Receipt, Plus, Check, Download, ArrowUpRight, Arro
 import { generateInvoicePDF, generateMandatePDF } from '../services/pdf'
 import { apiDownload } from '../services/api'
 import {
-  useAcademyProfile,
+  useBillingProfiles,
   useBillingMutations,
   useInvoices,
   useMandates,
@@ -44,7 +44,8 @@ export default function BillingPage() {
   const { data: userPaymentMethods = {} } = usePaymentMethods()
   const { data: userSettings = {} } = useUserSettings()
   const { data: paymentConfig } = usePaymentConfig()
-  const { data: academyProfile } = useAcademyProfile()
+  const { data: billingProfiles = [] } = useBillingProfiles()
+  const profileOf = (id?: string) => billingProfiles.find((p) => p.id === (id || 'lessons'))
 
   const {
     createInvoice,
@@ -69,11 +70,26 @@ export default function BillingPage() {
   const [mandateHolder, setMandateHolder] = useState('')
   const [mandatePlace, setMandatePlace] = useState('')
   const [mandateConsent, setMandateConsent] = useState(false)
-  const { data: mandateTerms } = useMandateTerms(mandateOpen)
+  const { data: allMandateTerms = [] } = useMandateTerms(mandateOpen)
+  const [mandateProfile, setMandateProfile] = useState<'lessons' | 'sales'>('lessons')
+  const [mandateType, setMandateType] = useState<'recurring' | 'one_off'>('recurring')
+  const [mandateInvoice, setMandateInvoice] = useState('')
+  const readyTerms = allMandateTerms.filter((x) => x.ready)
+  const mandateTerms = readyTerms.find((x) => x.billing_profile_id === mandateProfile) || readyTerms[0]
+  // A one-off mandate is for one of the member's own open invoices of that company.
+  const oneOffInvoices = invoices.filter(
+    (i) =>
+      i.user_id === user?.id &&
+      (i.billing_profile_id || 'lessons') === mandateTerms?.billing_profile_id &&
+      (i.status === 'sent' || i.status === 'overdue') &&
+      !i.in_sepa_batch,
+  )
   const [invClient, setInvClient] = useState('')
+  const [invProfile, setInvProfile] = useState<'lessons' | 'sales'>('lessons')
   const [invDesc, setInvDesc] = useState('')
   const [invAmount, setInvAmount] = useState('')
   const [invDue, setInvDue] = useState('')
+  const [invVat, setInvVat] = useState('')
   const [processing, setProcessing] = useState(false)
   const [weroPhone, setWeroPhone] = useState('')
   const [weroOpen, setWeroOpen] = useState(false)
@@ -222,6 +238,9 @@ export default function BillingPage() {
               <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
                 <div>
                   <p className="text-sm font-medium">{m.account_holder}{manager && m.user ? ` · ${m.user.full_name}` : ''}</p>
+                  <p className="text-xs text-[var(--color-text-secondary)]">
+                    {profileOf(m.billing_profile_id)?.label} — {m.mandate_type === 'one_off' ? `${t('billing.mandateOneOff')} (${invoices.find((i) => i.id === m.one_off_invoice_id)?.invoice_number || ''})` : t('billing.mandateRecurring')}
+                  </p>
                   <p className="text-xs text-[var(--color-text-secondary)] font-mono">{m.iban}</p>
                   <p className="text-xs text-[var(--color-text-tertiary)]">
                     {signed ? `${t('billing.mandateReference')}: ${m.reference} · ${t('billing.mandateSigned')} ${formatDate(m.consent_at!)}` : `${t('billing.created')}: ${formatDate(m.created_at)}`}
@@ -403,7 +422,7 @@ export default function BillingPage() {
                           </Button>
                         )}
                         <Button size="sm" variant="ghost" title={t('billing.invoiceDownloaded')} onClick={() => {
-                          generateInvoicePDF(inv, academyProfile)
+                          generateInvoicePDF(inv, profileOf(inv.billing_profile_id))
                           toast.success(`${t('billing.invoiceDownloaded')} ${inv.invoice_number}`)
                         }}><Download className="w-4 h-4" /></Button>
                       </div>
@@ -594,7 +613,7 @@ export default function BillingPage() {
 
       {/* SEPA Mandate Dialog: the member gives a recurring mandate online */}
       <Dialog open={mandateOpen} onClose={() => setMandateOpen(false)} title={t('billing.createMandate')}>
-        {mandateTerms && !mandateTerms.ready ? (
+        {allMandateTerms.length > 0 && !mandateTerms ? (
           <p className="text-sm text-[var(--color-text-secondary)]">{t('billing.mandateNotReady')}</p>
         ) : (
         <form
@@ -602,7 +621,7 @@ export default function BillingPage() {
             e.preventDefault()
             setProcessing(true)
             try {
-              await createMandate.mutateAsync({ iban: mandateIban, account_holder: mandateHolder, place: mandatePlace, consent: true })
+              await createMandate.mutateAsync({ iban: mandateIban, account_holder: mandateHolder, place: mandatePlace, consent: true, billing_profile_id: mandateTerms!.billing_profile_id, mandate_type: mandateType, ...(mandateType === 'one_off' ? { invoice_id: mandateInvoice } : {}) })
               setMandateOpen(false)
               setMandateIban('')
               setMandateHolder('')
@@ -615,16 +634,44 @@ export default function BillingPage() {
           }}
           className="space-y-4"
         >
+          {readyTerms.length > 1 && (
+            <Select
+              label={t('billing.mandateCompany')}
+              value={mandateTerms?.billing_profile_id || 'lessons'}
+              onChange={(e) => setMandateProfile(e.target.value as 'lessons' | 'sales')}
+              options={readyTerms.map((x) => ({ value: x.billing_profile_id, label: `${x.label} — ${x.creditor_name}` }))}
+            />
+          )}
+          <Select
+            label={t('billing.mandateType')}
+            value={mandateType}
+            onChange={(e) => setMandateType(e.target.value as 'recurring' | 'one_off')}
+            options={[
+              { value: 'recurring', label: t('billing.mandateRecurring') },
+              { value: 'one_off', label: t('billing.mandateOneOff') },
+            ]}
+          />
+          {mandateType === 'one_off' && (
+            <Select
+              label={t('billing.mandateInvoice')}
+              value={mandateInvoice}
+              onChange={(e) => setMandateInvoice(e.target.value)}
+              options={[
+                { value: '', label: oneOffInvoices.length ? t('billing.mandateInvoicePick') : t('billing.mandateNoInvoices') },
+                ...oneOffInvoices.map((i) => ({ value: i.id, label: `${i.invoice_number} — ${i.description} — ${formatCurrency(i.amount)}` })),
+              ]}
+            />
+          )}
           {mandateTerms && (
             <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-secondary)] p-3 text-xs space-y-2">
-              <p className="font-semibold text-sm">{t('billing.mandateTitle')}</p>
+              <p className="font-semibold text-sm">{mandateType === 'one_off' ? t('billing.mandateTitleOneOff') : t('billing.mandateTitle')}</p>
               <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
                 <dt className="text-[var(--color-text-secondary)]">{t('billing.creditorName')}</dt><dd>{mandateTerms.creditor_name}</dd>
                 {mandateTerms.creditor_address && (<><dt className="text-[var(--color-text-secondary)]">{t('billing.creditorAddress')}</dt><dd>{mandateTerms.creditor_address}</dd></>)}
                 <dt className="text-[var(--color-text-secondary)]">Incassant-ID</dt><dd className="font-mono">{mandateTerms.creditor_id}</dd>
                 <dt className="text-[var(--color-text-secondary)]">{t('billing.mandateReference')}</dt><dd>{t('billing.mandateReferenceLater')}</dd>
               </dl>
-              <p>{mandateTerms.authorisation}</p>
+              <p>{mandateType === 'one_off' ? mandateTerms.authorisation_one_off : mandateTerms.authorisation}</p>
             </div>
           )}
           <Input label={t('billing.accountHolder')} value={mandateHolder} onChange={(e) => setMandateHolder(e.target.value)} required />
@@ -632,11 +679,11 @@ export default function BillingPage() {
           <Input label={t('billing.mandatePlace')} value={mandatePlace} onChange={(e) => setMandatePlace(e.target.value)} required />
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-1" checked={mandateConsent} onChange={(e) => setMandateConsent(e.target.checked)} required />
-            <span>{t('billing.mandateConsent', { name: mandateTerms?.creditor_name || '' })}</span>
+            <span>{t(mandateType === 'one_off' ? 'billing.mandateConsentOneOff' : 'billing.mandateConsent', { name: mandateTerms?.creditor_name || '' })}</span>
           </label>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" type="button" onClick={() => setMandateOpen(false)}>{t('common.cancel')}</Button>
-            <Button type="submit" disabled={processing || !mandateConsent || !mandateTerms}>{processing ? <Loader2 className="w-4 h-4 animate-spin" /> : null} {t('billing.signMandate')}</Button>
+            <Button type="submit" disabled={processing || !mandateConsent || !mandateTerms || (mandateType === 'one_off' && !mandateInvoice)}>{processing ? <Loader2 className="w-4 h-4 animate-spin" /> : null} {t('billing.signMandate')}</Button>
           </div>
         </form>
         )}
@@ -681,13 +728,16 @@ export default function BillingPage() {
                 description: invDesc,
                 amount: amt,
                 status: 'sent',
-                due_date: invDue || new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
-              })
+                billing_profile_id: invProfile,
+                ...(invDue ? { due_date: invDue } : {}),
+                ...(invVat ? { vat_rate: Number(invVat) } : {}),
+              } as Partial<Invoice> & { vat_rate?: number })
               setInvoiceOpen(false)
               setInvClient('')
               setInvDesc('')
               setInvAmount('')
               setInvDue('')
+              setInvVat('')
               toast.success(`${t('billing.invoiceCreated')} — ${created.invoice_number}`)
             } catch (err: any) {
               toast.error(err.message)
@@ -701,10 +751,27 @@ export default function BillingPage() {
             onChange={(e) => setInvClient(e.target.value)}
             options={[{ value: '', label: t('common.selectClient') }, ...clientUsers.map((u) => ({ value: u.id, label: u.full_name }))]}
           />
+          <Select
+            label={t('billing.company')}
+            value={invProfile}
+            onChange={(e) => setInvProfile(e.target.value as 'lessons' | 'sales')}
+            options={billingProfiles.map((p) => ({ value: p.id, label: `${p.label}${p.company_name ? ` — ${p.company_name}` : ''} (${p.vat_rate}% btw)` }))}
+          />
+          <Select
+            label={t('billing.vatRate')}
+            value={invVat}
+            onChange={(e) => setInvVat(e.target.value)}
+            options={[
+              { value: '', label: `${t('billing.vatDefault')} (${billingProfiles.find((p) => p.id === invProfile)?.vat_rate ?? 21}%)` },
+              { value: '21', label: '21%' },
+              { value: '9', label: '9%' },
+              { value: '0', label: '0%' },
+            ]}
+          />
           <Input label={t('common.description')} value={invDesc} onChange={(e) => setInvDesc(e.target.value)} required />
           <div className="grid grid-cols-2 gap-4">
-            <Input label={`${t('common.amount')} (€)`} type="number" min="0.01" step="0.01" value={invAmount} onChange={(e) => setInvAmount(e.target.value)} required />
-            <Input label={t('billing.dueDate')} type="date" value={invDue} onChange={(e) => setInvDue(e.target.value)} required />
+            <Input label={`${t('common.amount')} (€, incl. btw)`} type="number" min="0.01" step="0.01" value={invAmount} onChange={(e) => setInvAmount(e.target.value)} required />
+            <Input label={`${t('billing.dueDate')} (${t('billing.dueDateDefault')})`} type="date" value={invDue} onChange={(e) => setInvDue(e.target.value)} />
           </div>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" type="button" onClick={() => setInvoiceOpen(false)}>{t('common.cancel')}</Button>
@@ -899,8 +966,12 @@ function SepaBatchesPanel() {
   const { t } = useTranslation()
   const toast = useToast()
   const { data } = useSepaBatches()
+  const { data: profiles = [] } = useBillingProfiles()
   const { createBatch, confirmBatch, deleteBatch } = useSepaBatchMutations()
   const [date, setDate] = useState('')
+  const [profileId, setProfileId] = useState<'lessons' | 'sales'>('lessons')
+  const collectible = data?.collectible[profileId]
+  const labelOf = (id: string) => profiles.find((p) => p.id === id)?.label || id
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     try {
       await fn()
@@ -920,12 +991,18 @@ function SepaBatchesPanel() {
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
           e.preventDefault()
-          run(() => createBatch.mutateAsync(date), t('billing.sepaBatchCreated'))
+          run(() => createBatch.mutateAsync({ collection_date: date, billing_profile_id: profileId }), t('billing.sepaBatchCreated'))
         }}
       >
+        <Select
+          label={t('billing.company')}
+          value={profileId}
+          onChange={(e) => setProfileId(e.target.value as 'lessons' | 'sales')}
+          options={profiles.map((p) => ({ value: p.id, label: `${p.label} (${data?.collectible[p.id]?.count ?? 0})` }))}
+        />
         <Input type="date" label={t('billing.collectionDate')} value={date} onChange={(e) => setDate(e.target.value)} required />
-        <Button type="submit" size="sm" disabled={!data?.collectible.count || createBatch.isPending}>
-          <Plus className="w-4 h-4" /> {t('billing.createSepaBatch')} ({data?.collectible.count ?? 0} · {formatCurrency(data?.collectible.total ?? 0)})
+        <Button type="submit" size="sm" disabled={!collectible?.count || createBatch.isPending}>
+          <Plus className="w-4 h-4" /> {t('billing.createSepaBatch')} ({collectible?.count ?? 0} · {formatCurrency(collectible?.total ?? 0)})
         </Button>
       </form>
       {(data?.batches.length ?? 0) > 0 && (
@@ -933,7 +1010,7 @@ function SepaBatchesPanel() {
           {data!.batches.map((b) => (
             <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
               <div>
-                <p className="text-sm font-medium font-mono">{b.msg_id}</p>
+                <p className="text-sm font-medium"><span className="font-mono">{b.msg_id}</span> · {labelOf(b.billing_profile_id)}</p>
                 <p className="text-xs text-[var(--color-text-secondary)]">
                   {formatDate(b.collection_date)} · {b.tx_count}× · {formatCurrency(b.total)}
                 </p>

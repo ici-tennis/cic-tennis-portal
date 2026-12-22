@@ -242,6 +242,8 @@ export interface Invoice {
   description: string;
   status: InvoiceStatus;
   due_date: string;
+  billing_profile_id?: 'lessons' | 'sales';
+  in_sepa_batch?: boolean;
   paid_at?: string;
   created_at: string;
   user?: User;
@@ -256,6 +258,9 @@ export interface SepaMandate {
   created_at: string;
   approved_at?: string;
   reference?: string;
+  billing_profile_id?: 'lessons' | 'sales';
+  mandate_type?: 'recurring' | 'one_off';
+  one_off_invoice_id?: string;
   place?: string;
   /** Set when the member agreed online; only these mandates are collected. */
   consent_at?: string;

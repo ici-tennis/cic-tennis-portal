@@ -4,10 +4,10 @@
  */
 import { jsPDF } from 'jspdf'
 import type { Invoice } from '../types'
-import type { AcademyProfile } from '../hooks/useApiData'
+import type { BillingProfilePublic } from '../hooks/useApiData'
 import { formatCurrency, formatDate } from '../lib/utils'
 
-export function generateInvoicePDF(invoice: Invoice, profile?: AcademyProfile): void {
+export function generateInvoicePDF(invoice: Invoice, profile?: BillingProfilePublic): void {
   const doc = new jsPDF()
   const pageWidth = doc.internal.pageSize.getWidth()
   const companyName = profile?.company_name?.trim() || 'CIC Tennis Academy'
@@ -103,7 +103,10 @@ export function generateInvoicePDF(invoice: Invoice, profile?: AcademyProfile): 
   doc.text('Subtotaal:', pageWidth / 2 + 5, totalsY + 2)
   doc.text(formatCurrency(invoice.amount - invoice.vat_amount), pageWidth - 18, totalsY + 2, { align: 'right' })
 
-  doc.text('BTW (21%):', pageWidth / 2 + 5, totalsY + 10)
+  // Rate isn't stored: derive it from the amounts, snapped to the Dutch rates.
+  const net = invoice.amount - invoice.vat_amount
+  const ratePct = net > 0 ? [0, 9, 21].reduce((a, b) => (Math.abs(b - (invoice.vat_amount / net) * 100) < Math.abs(a - (invoice.vat_amount / net) * 100) ? b : a)) : 0
+  doc.text(`BTW (${ratePct}%):`, pageWidth / 2 + 5, totalsY + 10)
   doc.text(formatCurrency(invoice.vat_amount), pageWidth - 18, totalsY + 10, { align: 'right' })
 
   doc.setDrawColor(200)

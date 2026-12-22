@@ -583,6 +583,26 @@ export function initializeDatabase() {
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    -- Two companies invoice through the portal: lessons (ABN AMRO) and sales (ING).
+    -- Each has its own company details, bank, Incassant-ID, VAT rate and invoice series.
+    CREATE TABLE IF NOT EXISTS billing_profiles (
+      id TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      company_name TEXT NOT NULL DEFAULT '',
+      company_address TEXT NOT NULL DEFAULT '',
+      kvk_number TEXT NOT NULL DEFAULT '',
+      vat_number TEXT NOT NULL DEFAULT '',
+      iban TEXT NOT NULL DEFAULT '',
+      sepa_creditor_id TEXT NOT NULL DEFAULT '',
+      vat_rate REAL NOT NULL DEFAULT 21,
+      invoice_footer TEXT NOT NULL DEFAULT '',
+      invoice_prefix TEXT NOT NULL DEFAULT 'INV-',
+      payment_term_days INTEGER NOT NULL DEFAULT 14,
+      online_payments INTEGER NOT NULL DEFAULT 0,
+      next_invoice_seq INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS sepa_batches (
       id TEXT PRIMARY KEY,
       msg_id TEXT NOT NULL UNIQUE,
@@ -616,6 +636,15 @@ export function initializeDatabase() {
   ensureColumn('sepa_mandates', 'consent_at', 'TEXT')
   ensureColumn('sepa_mandates', 'consent_ip', 'TEXT')
   ensureColumn('sepa_mandates', 'consent_user_id', 'TEXT')
+  // 'one_off' (eenmalig) mandates cover exactly one invoice; 'recurring' (doorlopend) all of a company's.
+  ensureColumn('sepa_mandates', 'mandate_type', "TEXT NOT NULL DEFAULT 'recurring'")
+  ensureColumn('sepa_mandates', 'one_off_invoice_id', 'TEXT')
+  ensureColumn('invoices', 'sepa_mandate_id', 'TEXT') // the mandate an invoice was collected under
+  seedBillingProfiles()
+  // Everything that existed before billing profiles belongs to the lessons company.
+  for (const t of ['invoices', 'sepa_mandates', 'sepa_batches']) {
+    ensureColumn(t, 'billing_profile_id', "TEXT NOT NULL DEFAULT 'lessons'")
+  }
   if (ensureColumn('clubs', 'sort_order', 'INTEGER NOT NULL DEFAULT 0')) seedClubOrder()
   addClubOnce('club-heb-durf', 'T.V. Heb Durf', 'Sportpark 9, 1121 MS Landsmeer', 'heb durf', 'anonymus')
 
@@ -629,6 +658,20 @@ export function initializeDatabase() {
     CREATE INDEX IF NOT EXISTS idx_stringing_user_status ON stringing_orders(user_id, status);
     CREATE INDEX IF NOT EXISTS idx_team_fixtures_team_date ON team_fixtures(team_id, match_date);
   `)
+}
+
+// The lessons profile starts from the single company profile that existed before.
+function seedBillingProfiles() {
+  const get = (k: string) =>
+    ((db.prepare('SELECT value FROM academy_settings WHERE key = ?').get(k) as { value: string } | undefined)?.value || '')
+  const insert = db.prepare(
+    `INSERT OR IGNORE INTO billing_profiles
+       (id, label, company_name, company_address, kvk_number, vat_number, iban, sepa_creditor_id, vat_rate, invoice_footer, invoice_prefix, payment_term_days, online_payments)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+  insert.run('lessons', 'Lessen (ABN AMRO)', get('company_name') || 'CIC Tennis Academy', get('company_address'), get('kvk_number'),
+    get('vat_number'), get('iban'), get('sepa_creditor_id'), 21, get('invoice_footer'), 'INV-', 14, 1)
+  insert.run('sales', 'Verkoop (ING)', '', '', '', '', '', '', 9, '', 'VK-', 14, 0)
 }
 
 function ensureColumn(table: string, colName: string, colDef: string): boolean {

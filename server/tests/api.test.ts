@@ -1194,29 +1194,38 @@ describe('CIC Tennis Portal API Integration Suite', () => {
     const updated = await apiReq('/admin/billing-settings', {
       method: 'PUT',
       token: managerToken,
-      body: {
-        company_name: 'Tennis Club Test BV',
-        company_address: 'Baanlaan 10, 1000 AA Amsterdam',
-        iban: 'NL91ABNA0417164300',
-        kvk_number: '87654321',
-        vat_number: 'NL876543210B01',
-        invoice_footer: 'Bedankt voor het spelen!',
-        payment_provider: 'auto',
-        mollie_api_key: 'test_1234567890abcdef',
-      },
+      body: { payment_provider: 'auto', mollie_api_key: 'test_1234567890abcdef' },
     })
     assert.equal(updated.status, 200)
-    assert.equal(updated.data.company_name, 'Tennis Club Test BV')
     assert.equal(updated.data.mollie_configured, true)
     assert.equal(updated.data.mollie_masked, 'test_••••cdef')
     assert.equal(updated.data.active_payment_config.provider, 'mollie')
     assert.equal(updated.data.active_payment_config.live, true)
 
-    const pubProfile = await apiReq('/academy-profile', { token: traineeToken })
-    assert.equal(pubProfile.status, 200)
-    assert.equal(pubProfile.data.company_name, 'Tennis Club Test BV')
-    assert.equal(pubProfile.data.iban, 'NL91ABNA0417164300')
-    assert.equal(pubProfile.data.mollie_api_key, undefined)
+    const lessons = await apiReq('/admin/billing-profiles/lessons', {
+      method: 'PUT',
+      token: managerToken,
+      body: {
+        company_name: 'Tennis Club Test BV',
+        company_address: 'Baanlaan 10, 1000 AA Amsterdam',
+        iban: 'NL91 ABNA 0417 1643 00',
+        kvk_number: '87654321',
+        vat_number: 'NL876543210B01',
+        invoice_footer: 'Bedankt voor het spelen!',
+      },
+    })
+    assert.equal(lessons.status, 200, lessons.text)
+    assert.equal(lessons.data.iban, 'NL91ABNA0417164300')
+    assert.equal((await apiReq('/admin/billing-profiles/lessons', { method: 'PUT', token: traineeToken, body: {} })).status, 403)
+    assert.equal((await apiReq('/admin/billing-profiles/lessons', { method: 'PUT', token: managerToken, body: { iban: 'NL00ABNA0417164300' } })).status, 400)
+
+    const pub = await apiReq('/billing-profiles', { token: traineeToken })
+    assert.equal(pub.status, 200)
+    const pubLessons = pub.data.find((p: any) => p.id === 'lessons')
+    assert.equal(pubLessons.company_name, 'Tennis Club Test BV')
+    assert.equal(pubLessons.iban, 'NL91ABNA0417164300')
+    assert.equal(pubLessons.next_invoice_seq, undefined)
+    assert.equal(pub.data.find((p: any) => p.id === 'sales').vat_rate, 9)
 
     const cleared = await apiReq('/admin/billing-settings', {
       method: 'PUT',
@@ -1230,13 +1239,13 @@ describe('CIC Tennis Portal API Integration Suite', () => {
   })
 
   it('29. SEPA incasso: builds a pain.008 batch, locks invoices, confirms and switches FRST -> RCUR', async () => {
-    const badCid = await apiReq('/admin/billing-settings', {
+    const badCid = await apiReq('/admin/billing-profiles/lessons', {
       method: 'PUT',
       token: managerToken,
       body: { sepa_creditor_id: 'NL00ZZZ123456780000' },
     })
     assert.equal(badCid.status, 400)
-    const set = await apiReq('/admin/billing-settings', {
+    const set = await apiReq('/admin/billing-profiles/lessons', {
       method: 'PUT',
       token: managerToken,
       body: { sepa_creditor_id: 'nl69 zzz 1234 5678 0000', iban: 'NL91ABNA0417164300', company_name: 'CIC Tennis Academy' },
@@ -1248,10 +1257,11 @@ describe('CIC Tennis Portal API Integration Suite', () => {
       apiReq('/mandates', { method: 'POST', token, body: { place: 'Amsterdam', consent: true, ...body } })
 
     // Mandate form: terms show the creditor, IBAN is checked, consent is mandatory.
-    const terms = await apiReq('/mandates/terms', { token: traineeToken })
-    assert.equal(terms.data.ready, true)
-    assert.equal(terms.data.creditor_id, 'NL69ZZZ123456780000')
-    assert.match(terms.data.authorisation, /binnen 8 weken na afschrijving/)
+    const terms = (await apiReq('/mandates/terms', { token: traineeToken })).data.find((x: any) => x.billing_profile_id === 'lessons')
+    assert.equal(terms.ready, true)
+    assert.equal(terms.creditor_id, 'NL69ZZZ123456780000')
+    assert.match(terms.authorisation, /binnen 8 weken na afschrijving/)
+    assert.match(terms.authorisation_one_off, /eenmalige incasso-opdracht/)
     assert.equal((await sign({ iban: 'NL03ABNA0123456789', account_holder: 'Maria' })).status, 400)
     assert.equal((await sign({ iban: 'NL02ABNA0123456789', account_holder: 'Maria', consent: false })).status, 400)
     assert.equal((await sign({ iban: 'NL02ABNA0123456789', account_holder: 'Maria', place: '' })).status, 400)
@@ -1313,7 +1323,7 @@ describe('CIC Tennis Portal API Integration Suite', () => {
     const pay = await apiReq(`/invoices/${inv.id}/pay`, { method: 'POST', token: traineeToken, body: {} })
     assert.equal(pay.status, 409)
     const list = await apiReq('/sepa/batches', { token: managerToken })
-    assert.equal(list.data.collectible.count, 0)
+    assert.equal(list.data.collectible.lessons.count, 0)
 
     const conf = await apiReq(`/sepa/batches/${batch.data.id}/confirm`, { method: 'POST', token: managerToken, body: {} })
     assert.equal(conf.status, 200, conf.text)
@@ -1339,7 +1349,107 @@ describe('CIC Tennis Portal API Integration Suite', () => {
     assert.equal(rev.data.status, 'cancelled')
     await mkInvoice('TEST-SDD-3')
     const afterRevoke = await apiReq('/sepa/batches', { token: managerToken })
-    assert.equal(afterRevoke.data.collectible.count, 0)
+    assert.equal(afterRevoke.data.collectible.lessons.count, 0)
+  })
+
+  it('30. two companies: own series, VAT, IBAN, online payment, mandates and one-off (OOFF) direct debits', async () => {
+    const sales = await apiReq('/admin/billing-profiles/sales', {
+      method: 'PUT',
+      token: managerToken,
+      body: {
+        company_name: 'CIC Shop BV',
+        iban: 'NL20INGB0001234567',
+        sepa_creditor_id: 'NL69ZZZ123456780000',
+        invoice_footer: 'Verkoop: betaling binnen 7 dagen',
+        payment_term_days: 7,
+      },
+    })
+    assert.equal(sales.status, 200, sales.text)
+    assert.equal(sales.data.vat_rate, 9)
+
+    // Sales invoice: own number series, 9% VAT from the gross amount, due date from its own term.
+    const inv = await apiReq('/invoices', {
+      method: 'POST',
+      token: managerToken,
+      body: { user_id: '3', amount: 109, description: 'Racket', status: 'sent', billing_profile_id: 'sales' },
+    })
+    assert.equal(inv.status, 201, inv.text)
+    assert.match(inv.data.invoice_number, new RegExp(`^VK-${new Date().getFullYear()}-\\d{4}$`))
+    assert.equal(inv.data.vat_amount, 9)
+    assert.equal(inv.data.billing_profile_id, 'sales')
+    const listed = (await apiReq('/invoices', { token: traineeToken })).data.find((i: any) => i.id === inv.data.id)
+    assert.equal(listed.billing_profile_id, 'sales', 'the invoice list says which company (PDF details, mandate form)')
+    assert.equal(inv.data.due_date, new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10))
+    const inv2 = await apiReq('/invoices', {
+      method: 'POST',
+      token: managerToken,
+      body: { user_id: '3', amount: 50, description: 'Ballen', status: 'sent', billing_profile_id: 'sales' },
+    })
+    assert.equal(Number(inv2.data.invoice_number.slice(-4)), Number(inv.data.invoice_number.slice(-4)) + 1)
+    assert.equal((await apiReq('/invoices', { method: 'POST', token: managerToken, body: { user_id: '3', amount: 1, billing_profile_id: 'x' } })).status, 400)
+    // Per-invoice rate: the same company sometimes bills 21% instead of its default 9%.
+    const inv21 = await apiReq('/invoices', {
+      method: 'POST',
+      token: managerToken,
+      body: { user_id: '3', amount: 121, description: 'Shirt', status: 'sent', billing_profile_id: 'sales', vat_rate: 21 },
+    })
+    assert.equal(inv21.data.vat_amount, 21)
+    assert.equal(inv.data.vat_amount, 9, 'default stays the company rate')
+    assert.equal((await apiReq('/invoices', { method: 'POST', token: managerToken, body: { user_id: '3', amount: 1, vat_rate: 'x' } })).status, 400)
+
+    // Online payment goes to the lessons company only; sales invoices are paid by transfer.
+    const pay = await apiReq(`/invoices/${inv.data.id}/pay`, { method: 'POST', token: traineeToken, body: {} })
+    assert.equal(pay.status, 400)
+    assert.match(pay.data.error, /NL20INGB0001234567/)
+
+    // The lessons mandate does not cover sales: nothing to collect for sales yet.
+    const before = await apiReq('/sepa/batches', { token: managerToken })
+    assert.equal(before.data.collectible.sales.count, 0)
+
+    // One-off mandate for one sales invoice only.
+    const sign = (body: Record<string, unknown>) =>
+      apiReq('/mandates', {
+        method: 'POST',
+        token: traineeToken,
+        body: { account_holder: 'Maria Speler', iban: 'NL02ABNA0123456789', place: 'Amsterdam', consent: true, billing_profile_id: 'sales', ...body },
+      })
+    assert.equal((await sign({ mandate_type: 'one_off' })).status, 400, 'one-off needs an invoice')
+    assert.equal((await sign({ mandate_type: 'yearly' })).status, 400)
+    const oneOff = await sign({ mandate_type: 'one_off', invoice_id: inv.data.id })
+    assert.equal(oneOff.status, 201, oneOff.text)
+    assert.match(oneOff.data.consent_text, /^EENMALIGE SEPA-MACHTIGING/)
+    assert.match(oneOff.data.consent_text, new RegExp(`Reden betaling: factuur ${inv.data.invoice_number}, EUR 109\\.00`))
+    assert.match(oneOff.data.consent_text, /eenmalig een bedrag/)
+
+    const d = new Date(Date.now() + 2 * 86400000)
+    while ([0, 6].includes(d.getUTCDay())) d.setUTCDate(d.getUTCDate() + 1)
+    const date = d.toISOString().slice(0, 10)
+    const batch = await apiReq('/sepa/batches', { method: 'POST', token: managerToken, body: { collection_date: date, billing_profile_id: 'sales' } })
+    assert.equal(batch.status, 201, batch.text)
+    assert.equal(batch.data.billing_profile_id, 'sales')
+    assert.equal(batch.data.tx_count, 1, 'only the invoice of the one-off mandate')
+    const xml = await (await fetch(`${BASE_URL}/sepa/batches/${batch.data.id}/file`, { headers: { Authorization: `Bearer ${managerToken}` } })).text()
+    assert.match(xml, /<SeqTp>OOFF<\/SeqTp>/)
+    assert.match(xml, /<Nm>CIC Shop BV<\/Nm>/)
+    assert.match(xml, /<IBAN>NL20INGB0001234567<\/IBAN>/)
+    assert.ok(!xml.includes('Ballen'))
+
+    // A recurring sales mandate does not replace the one-off, and picks up the other open invoices.
+    const rec = await sign({ mandate_type: 'recurring' })
+    assert.equal(rec.status, 201, rec.text)
+    assert.match(rec.data.consent_text, /^DOORLOPENDE SEPA-MACHTIGING/)
+    const mine = await apiReq('/mandates', { token: traineeToken })
+    assert.equal(mine.data.find((m: any) => m.id === oneOff.data.id).status, 'active')
+    const after = await apiReq('/sepa/batches', { token: managerToken })
+    assert.equal(after.data.collectible.sales.count, 2, 'Ballen + Shirt')
+
+    // Confirming the OOFF batch does not mark the recurring mandate as collected (next is still FRST).
+    await apiReq(`/sepa/batches/${batch.data.id}/confirm`, { method: 'POST', token: managerToken, body: {} })
+    const batch2 = await apiReq('/sepa/batches', { method: 'POST', token: managerToken, body: { collection_date: date, billing_profile_id: 'sales' } })
+    const xml2 = await (await fetch(`${BASE_URL}/sepa/batches/${batch2.data.id}/file`, { headers: { Authorization: `Bearer ${managerToken}` } })).text()
+    assert.match(xml2, /<SeqTp>FRST<\/SeqTp>/)
+    assert.ok(xml2.includes(`<EndToEndId>${inv2.data.invoice_number}</EndToEndId>`))
+    await apiReq(`/sepa/batches/${batch2.data.id}`, { method: 'DELETE', token: managerToken })
   })
 
   it('28. Tikkie: creates a payment request and reconciles only verified-paid webhooks', async () => {
