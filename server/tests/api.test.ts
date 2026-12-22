@@ -54,6 +54,7 @@ async function waitForServer(timeoutMs = 15000): Promise<void> {
 // Stand-in for the Tikkie sandbox API (field names per ABN AMRO Tikkie v2).
 const tikkieMock = {
   calls: [] as string[],
+  tokenRejectionsLeft: 0,
   requests: new Map<string, { description: string; amountInCents: number; referenceId: string; paidCents: number }>(),
   server: http.createServer((req, res) => {
     let raw = ''
@@ -64,7 +65,17 @@ const tikkieMock = {
         res.writeHead(status, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify(body))
       }
-      if (req.method === 'POST' && req.url === '/sandboxapps') return send(201, { appToken: 'sandbox-app-token' })
+      if (req.method === 'POST' && req.url === '/sandboxapps') {
+        tikkieMock.tokenRejectionsLeft = 1
+        return send(201, { appToken: 'sandbox-app-token' })
+      }
+      // Like the real sandbox: a brand-new app token is briefly rejected.
+      if (req.method === 'GET' && req.url?.startsWith('/paymentrequests?')) {
+        if (tikkieMock.tokenRejectionsLeft-- > 0) {
+          return send(401, { errors: [{ code: 'UNAUTHORIZED', message: 'appToken is in an invalid format.', status: 401 }] })
+        }
+        return send(200, { paymentRequests: [], totalElementCount: 0 })
+      }
       if (req.method === 'POST' && req.url === '/paymentrequests') {
         const body = JSON.parse(raw)
         const token = `pr${tikkieMock.requests.size + 1}`
@@ -1248,7 +1259,12 @@ describe('CIC Tennis Portal API Integration Suite', () => {
 
     // Sandbox app token was fetched with the API key, then sent on the create call.
     assert.equal(tikkieMock.calls[0], 'POST /sandboxapps key=tikkie-test-api-key token=')
-    assert.equal(tikkieMock.calls[1], 'POST /paymentrequests key=tikkie-test-api-key token=sandbox-app-token')
+    // ...then polled until the new token is accepted (401 once), before being used.
+    assert.deepEqual(tikkieMock.calls.slice(1, 4), [
+      'GET /paymentrequests?pageNumber=0&pageSize=1 key=tikkie-test-api-key token=sandbox-app-token',
+      'GET /paymentrequests?pageNumber=0&pageSize=1 key=tikkie-test-api-key token=sandbox-app-token',
+      'POST /paymentrequests key=tikkie-test-api-key token=sandbox-app-token',
+    ])
     const created = tikkieMock.requests.get(pay.data.externalId)!
     assert.equal(created.amountInCents, 4250)
     assert.ok(created.description.length <= 35)

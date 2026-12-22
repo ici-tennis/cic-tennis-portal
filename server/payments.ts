@@ -62,8 +62,22 @@ async function getTikkieAppToken(): Promise<string> {
   if (stored || !isTikkieSandbox()) return stored
   const data = await tikkieFetch('/sandboxapps', { method: 'POST', appToken: false })
   if (!data.appToken) throw new Error('Tikkie sandbox did not return an appToken')
+  await waitForTikkieAppToken(data.appToken)
   setAcademySetting('tikkie_app_token', data.appToken)
   return data.appToken
+}
+
+// A fresh sandbox token is rejected ("appToken is in an invalid format", 401)
+// for a few seconds after /sandboxapps; poll a cheap read until it is accepted.
+async function waitForTikkieAppToken(appToken: string, attempts = 10): Promise<void> {
+  for (let i = 0; i < attempts; i++) {
+    const res = await fetch(`${tikkieBaseUrl()}/paymentrequests?pageNumber=0&pageSize=1`, {
+      headers: { 'API-Key': getActiveTikkieKey(), 'X-App-Token': appToken, Accept: 'application/json' },
+    })
+    if (res.status !== 401) return
+    await new Promise((r) => setTimeout(r, 1000))
+  }
+  throw new Error('Tikkie sandbox app token was not activated in time, try again')
 }
 
 export async function getTikkiePaymentRequest(token: string): Promise<{
