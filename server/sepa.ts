@@ -47,7 +47,7 @@ export interface SepaTx {
   amount: number
   mandateId: string
   mandateSignedOn: string // YYYY-MM-DD
-  sequence: 'FRST' | 'RCUR'
+  sequence: 'FRST' | 'RCUR' | 'OOFF'
   debtorName: string
   debtorIban: string
   remittance: string
@@ -69,8 +69,8 @@ const NOTPROVIDED = '<FinInstnId><Othr><Id>NOTPROVIDED</Id></Othr></FinInstnId>'
 
 export function buildPain008(b: SepaBatchInput): string {
   if (b.transactions.length === 0) throw new Error('No transactions')
-  // FRST and RCUR must be in separate payment information blocks.
-  const groups = (['FRST', 'RCUR'] as const)
+  // Each sequence type (first, recurring, one-off) needs its own payment information block.
+  const groups = (['FRST', 'RCUR', 'OOFF'] as const)
     .map((seq) => ({ seq, txs: b.transactions.filter((t) => t.sequence === seq) }))
     .filter((g) => g.txs.length > 0)
 
@@ -127,18 +127,24 @@ ${pmtInf}
 /** Mandate reference (kenmerk machtiging) as sent in pain.008 MndtId. */
 export const mandateReference = (mandateId: string) => mandateId.replace(/-/g, '').toUpperCase()
 
-/** Standard Dutch SEPA authorisation text for a recurring (doorlopende) Core mandate. */
-export function mandateAuthorisation(creditorName: string): string {
+export type MandateType = 'recurring' | 'one_off'
+
+/** Standard Dutch SEPA authorisation text for a recurring (doorlopende) or one-off (eenmalige) Core mandate. */
+export function mandateAuthorisation(creditorName: string, type: MandateType = 'recurring'): string {
+  const [orders, how] = type === 'one_off' ? ['een eenmalige incasso-opdracht', 'eenmalig'] : ['doorlopende incasso-opdrachten', 'doorlopend']
   return (
-    `Door het geven van deze machtiging geeft u toestemming aan ${creditorName} om doorlopende ` +
-    `incasso-opdrachten te sturen naar uw bank om een bedrag van uw rekening af te schrijven en aan uw bank ` +
-    `om doorlopend een bedrag van uw rekening af te schrijven overeenkomstig de opdracht van ${creditorName}. ` +
+    `Door het geven van deze machtiging geeft u toestemming aan ${creditorName} om ${orders} ` +
+    `te sturen naar uw bank om een bedrag van uw rekening af te schrijven en aan uw bank ` +
+    `om ${how} een bedrag van uw rekening af te schrijven overeenkomstig de opdracht van ${creditorName}. ` +
     `Als u het niet eens bent met deze afschrijving kunt u deze laten terugboeken. Neem hiervoor binnen ` +
     `8 weken na afschrijving contact op met uw bank. Vraag uw bank naar de voorwaarden.`
   )
 }
 
 export interface MandateDocInput {
+  type: MandateType
+  /** One-off only: what is collected, e.g. 'factuur VK-2026-0001, € 45,00'. */
+  concerns?: string
   creditorName: string
   creditorAddress: string
   creditorId: string
@@ -152,15 +158,17 @@ export interface MandateDocInput {
 /** The full mandate as the debtor agreed to it; stored verbatim as evidence. */
 export function buildMandateDocument(m: MandateDocInput): string {
   return [
-    'DOORLOPENDE SEPA-MACHTIGING',
+    m.type === 'one_off' ? 'EENMALIGE SEPA-MACHTIGING' : 'DOORLOPENDE SEPA-MACHTIGING',
     '',
     `Naam incassant: ${m.creditorName}`,
     `Adres incassant: ${m.creditorAddress || '-'}`,
     `Incassant-ID: ${m.creditorId}`,
     `Kenmerk machtiging: ${m.reference}`,
-    `Reden betaling: lessen, pakketten en overige facturen van ${m.creditorName}`,
+    m.type === 'one_off'
+      ? `Reden betaling: ${m.concerns}`
+      : `Reden betaling: lessen, pakketten en overige facturen van ${m.creditorName}`,
     '',
-    mandateAuthorisation(m.creditorName),
+    mandateAuthorisation(m.creditorName, m.type),
     '',
     `Naam rekeninghouder: ${m.debtorName}`,
     `IBAN: ${normalizeIban(m.debtorIban)}`,

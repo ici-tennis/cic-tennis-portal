@@ -4,10 +4,10 @@
  */
 import { jsPDF } from 'jspdf'
 import type { Invoice } from '../types'
-import type { AcademyProfile } from '../hooks/useApiData'
+import type { BillingProfilePublic } from '../hooks/useApiData'
 import { formatCurrency, formatDate } from '../lib/utils'
 
-export function generateInvoicePDF(invoice: Invoice, profile?: AcademyProfile): void {
+export function generateInvoicePDF(invoice: Invoice, profile?: BillingProfilePublic): void {
   const doc = new jsPDF()
   const pageWidth = doc.internal.pageSize.getWidth()
   const companyName = profile?.company_name?.trim() || 'CIC Tennis Academy'

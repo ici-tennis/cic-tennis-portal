@@ -44,6 +44,16 @@ import {
   mandateReference,
   normalizeIban,
 } from './sepa.js'
+import {
+  dueDateFor,
+  getBillingProfile,
+  isBillingProfileId,
+  listBillingProfiles,
+  nextInvoiceNumber,
+  publicBillingProfile,
+  vatFromGross,
+  vatOnNet,
+} from './billing.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -1432,10 +1442,9 @@ app.post('/api/packages/purchase', requireAuth, (req, res) => {
          VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
       ).run(upId, buyer.id, pkg.id, pkg.lessons, pkg.lessons, expiresAt, now.toISOString())
 
-      const vatAmount = Math.round(subtotal * 0.21 * 100) / 100
+      const vatAmount = vatOnNet(subtotal, getBillingProfile('lessons').vat_rate)
       const totalAmount = Math.round((subtotal + vatAmount) * 100) / 100
-      const invCount = (db.prepare('SELECT COUNT(*) as c FROM invoices').get() as { c: number }).c
-      const invoiceNumber = `INV-${now.getFullYear()}-${String(invCount + 101).padStart(3, '0')}`
+      const invoiceNumber = nextInvoiceNumber('lessons')
       const invoiceId = crypto.randomUUID()
       const promoSuffix = appliedPromoCode ? ` (Kortingscode: ${appliedPromoCode})` : ''
 
@@ -2901,6 +2910,8 @@ app.get('/api/invoices', requireAuth, (req, res) => {
     due_date: r.due_date,
     paid_at: r.paid_at,
     created_at: r.created_at,
+    billing_profile_id: r.billing_profile_id,
+    in_sepa_batch: Boolean(r.sepa_batch_id),
     user: r.user_name
       ? {
           id: r.user_id,
@@ -2918,20 +2929,23 @@ app.get('/api/invoices', requireAuth, (req, res) => {
 app.post('/api/invoices', requireAuth, requireRole('manager', 'owner'), (req, res) => {
   const i = req.body
   const id = i.id || crypto.randomUUID()
+  if (i.billing_profile_id !== undefined && !isBillingProfileId(i.billing_profile_id)) {
+    return res.status(400).json({ error: 'Invalid billing_profile_id' })
+  }
+  const profile = getBillingProfile(i.billing_profile_id)
   const amount = Number(i.amount) || 0
   const vatAmount =
     i.vat_amount !== undefined && i.vat_amount !== null && i.vat_amount !== ''
       ? Number(i.vat_amount)
-      : Math.round((amount - amount / 1.21) * 100) / 100
-  const invCount = (db.prepare('SELECT COUNT(*) as c FROM invoices').get() as { c: number }).c
+      : vatFromGross(amount, profile.vat_rate)
   const invoiceNumber =
     typeof i.invoice_number === 'string' && i.invoice_number.trim()
       ? i.invoice_number.trim()
-      : `INV-${new Date().getFullYear()}-${String(invCount + 1).padStart(3, '0')}`
+      : nextInvoiceNumber(profile.id)
 
   db.prepare(
-    `INSERT INTO invoices (id, invoice_number, user_id, amount, vat_amount, description, status, due_date, paid_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO invoices (id, invoice_number, user_id, amount, vat_amount, description, status, due_date, paid_at, billing_profile_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     invoiceNumber,
@@ -2940,8 +2954,9 @@ app.post('/api/invoices', requireAuth, requireRole('manager', 'owner'), (req, re
     vatAmount,
     i.description || '',
     i.status || 'sent',
-    i.due_date,
+    i.due_date || dueDateFor(profile.id),
     i.paid_at || null,
+    profile.id,
   )
   createNotification(
     i.user_id,
@@ -3096,6 +3111,13 @@ app.post('/api/invoices/:id/pay', requireAuth, async (req, res) => {
   if (inv.sepa_batch_id) {
     return res.status(409).json({ error: 'Invoice is being collected by SEPA direct debit' })
   }
+  // Mollie/Stripe/Tikkie pay out to one company's account; others are paid by transfer.
+  const payProfile = getBillingProfile(inv.billing_profile_id)
+  if (!payProfile.online_payments) {
+    return res.status(400).json({
+      error: `Online betalen is niet mogelijk voor deze factuur. Maak het bedrag over naar ${payProfile.iban || 'de rekening op de factuur'} o.v.v. ${inv.invoice_number}.`,
+    })
+  }
 
   try {
     const intent = await createPaymentIntent({
@@ -3176,6 +3198,9 @@ app.get('/api/mandates', requireAuth, (req, res) => {
     created_at: r.created_at,
     approved_at: r.approved_at,
     reference: mandateReference(r.id),
+    billing_profile_id: r.billing_profile_id,
+    mandate_type: r.mandate_type,
+    one_off_invoice_id: r.one_off_invoice_id || undefined,
     place: r.place || undefined,
     consent_at: r.consent_at || undefined,
     consent_text: r.consent_text || undefined,
@@ -3193,19 +3218,31 @@ app.get('/api/mandates', requireAuth, (req, res) => {
   res.json(result)
 })
 
-function mandateCreditor() {
-  const s = getAllAcademySettings()
+function mandateCreditor(profileId: string) {
+  const p = getBillingProfile(profileId)
   return {
-    creditor_name: s.company_name || 'CIC Tennis Academy',
-    creditor_address: s.company_address || '',
-    creditor_id: s.sepa_creditor_id || '',
+    billing_profile_id: p.id,
+    label: p.label,
+    creditor_name: p.company_name || 'CIC Tennis Academy',
+    creditor_address: p.company_address,
+    creditor_id: p.sepa_creditor_id,
   }
 }
 
-// What the member sees before agreeing; the same text is stored with the consent.
+// What the member sees before agreeing, per company (each is its own creditor);
+// the same text is stored with the consent.
 app.get('/api/mandates/terms', requireAuth, (_req, res) => {
-  const c = mandateCreditor()
-  res.json({ ...c, authorisation: mandateAuthorisation(c.creditor_name), ready: isValidCreditorId(c.creditor_id) })
+  res.json(
+    listBillingProfiles().map((p) => {
+      const c = mandateCreditor(p.id)
+      return {
+        ...c,
+        authorisation: mandateAuthorisation(c.creditor_name, 'recurring'),
+        authorisation_one_off: mandateAuthorisation(c.creditor_name, 'one_off'),
+        ready: isValidCreditorId(c.creditor_id),
+      }
+    }),
+  )
 })
 
 // A member gives a recurring SEPA mandate online, for their own account only:
@@ -3220,12 +3257,30 @@ app.post('/api/mandates', requireAuth, (req, res) => {
   if (!m.iban || !holder || !place) return res.status(400).json({ error: 'IBAN, account holder and place are required' })
   if (!isValidIban(m.iban)) return res.status(400).json({ error: 'Invalid IBAN' })
   if (m.consent !== true) return res.status(400).json({ error: 'Consent is required' })
-  const c = mandateCreditor()
+  if (m.billing_profile_id !== undefined && !isBillingProfileId(m.billing_profile_id)) {
+    return res.status(400).json({ error: 'Invalid billing_profile_id' })
+  }
+  const c = mandateCreditor(m.billing_profile_id)
   if (!isValidCreditorId(c.creditor_id)) return res.status(400).json({ error: 'Direct debit is not set up yet' })
+  const type = m.mandate_type === undefined ? 'recurring' : m.mandate_type
+  if (type !== 'recurring' && type !== 'one_off') return res.status(400).json({ error: 'mandate_type must be recurring or one_off' })
+  // A one-off mandate is for one open invoice of this member and company.
+  let oneOff: { id: string; invoice_number: string; amount: number } | undefined
+  if (type === 'one_off') {
+    oneOff = db
+      .prepare(
+        `SELECT id, invoice_number, amount FROM invoices
+         WHERE id = ? AND user_id = ? AND billing_profile_id = ? AND status IN ('sent', 'overdue') AND sepa_batch_id IS NULL`,
+      )
+      .get(String(m.invoice_id || ''), req.user!.id, c.billing_profile_id) as typeof oneOff
+    if (!oneOff) return res.status(400).json({ error: 'A one-off mandate needs one of your open invoices of this company' })
+  }
 
   const id = crypto.randomUUID()
   const now = new Date().toISOString()
   const doc = buildMandateDocument({
+    type,
+    concerns: oneOff ? `factuur ${oneOff.invoice_number}, EUR ${Number(oneOff.amount).toFixed(2)}` : undefined,
     creditorName: c.creditor_name,
     creditorAddress: c.creditor_address,
     creditorId: c.creditor_id,
@@ -3236,12 +3291,19 @@ app.post('/api/mandates', requireAuth, (req, res) => {
     signedAt: now,
   })
   db.transaction(() => {
-    // One mandate per member: a new one replaces the old.
-    db.prepare("UPDATE sepa_mandates SET status = 'cancelled' WHERE user_id = ? AND status != 'cancelled'").run(req.user!.id)
+    // One recurring mandate per member per company: a new one replaces the old.
+    // A one-off mandate (or a new one for the same invoice) leaves the others alone.
+    if (type === 'recurring') {
+      db.prepare(
+        "UPDATE sepa_mandates SET status = 'cancelled' WHERE user_id = ? AND billing_profile_id = ? AND mandate_type = 'recurring' AND status != 'cancelled'",
+      ).run(req.user!.id, c.billing_profile_id)
+    } else {
+      db.prepare("UPDATE sepa_mandates SET status = 'cancelled' WHERE one_off_invoice_id = ? AND status != 'cancelled'").run(oneOff!.id)
+    }
     db.prepare(
-      `INSERT INTO sepa_mandates (id, user_id, iban, account_holder, status, approved_at, place, consent_text, consent_at, consent_ip, consent_user_id)
-       VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)`,
-    ).run(id, req.user!.id, normalizeIban(m.iban), holder, now, place, doc, now, req.ip || '', req.user!.id)
+      `INSERT INTO sepa_mandates (id, user_id, iban, account_holder, status, approved_at, place, consent_text, consent_at, consent_ip, consent_user_id, billing_profile_id, mandate_type, one_off_invoice_id)
+       VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(id, req.user!.id, normalizeIban(m.iban), holder, now, place, doc, now, req.ip || '', req.user!.id, c.billing_profile_id, type, oneOff?.id ?? null)
     recordAudit(req.user, 'sepa_mandate_signed', 'sepa_mandate', id, mandateReference(id))
   })()
 
@@ -3280,19 +3342,24 @@ app.post('/api/mandates/:id/revoke', requireAuth, (req, res) => {
 // in a batch is locked (sepa_batch_id) until the batch is confirmed (= paid)
 // or deleted; it is never collected twice.
 
-function collectibleInvoices() {
+function collectibleInvoices(profileId: string) {
   return db
     .prepare(
       `SELECT i.id, i.invoice_number, i.amount, i.description,
-              m.id AS mandate_id, m.iban, m.account_holder, m.consent_at AS mandate_signed_at, m.first_collected_at
+              m.id AS mandate_id, m.iban, m.account_holder, m.consent_at AS mandate_signed_at, m.first_collected_at, m.mandate_type
        FROM invoices i
-       JOIN sepa_mandates m ON m.id = (
-         SELECT id FROM sepa_mandates WHERE user_id = i.user_id AND status = 'active' AND consent_at IS NOT NULL
-         ORDER BY COALESCE(approved_at, created_at) DESC LIMIT 1)
-       WHERE i.status IN ('sent', 'overdue') AND i.sepa_batch_id IS NULL AND i.amount > 0
+       JOIN sepa_mandates m ON m.id = COALESCE(
+         (SELECT id FROM sepa_mandates
+          WHERE one_off_invoice_id = i.id AND mandate_type = 'one_off' AND status = 'active' AND consent_at IS NOT NULL
+          ORDER BY consent_at DESC LIMIT 1),
+         (SELECT id FROM sepa_mandates
+          WHERE user_id = i.user_id AND billing_profile_id = i.billing_profile_id AND mandate_type = 'recurring'
+            AND status = 'active' AND consent_at IS NOT NULL
+          ORDER BY consent_at DESC LIMIT 1))
+       WHERE i.billing_profile_id = ? AND i.status IN ('sent', 'overdue') AND i.sepa_batch_id IS NULL AND i.amount > 0
        ORDER BY i.created_at`,
     )
-    .all() as {
+    .all(profileId) as {
     id: string
     invoice_number: string
     amount: number
@@ -3302,16 +3369,24 @@ function collectibleInvoices() {
     account_holder: string
     mandate_signed_at: string
     first_collected_at: string | null
+    mandate_type: 'recurring' | 'one_off'
   }[]
 }
 
 app.get('/api/sepa/batches', requireAuth, requireRole('manager', 'owner'), (_req, res) => {
-  const pending = collectibleInvoices().filter((r) => isValidIban(r.iban))
+  const collectible = Object.fromEntries(
+    listBillingProfiles().map((p) => {
+      const pending = collectibleInvoices(p.id).filter((r) => isValidIban(r.iban))
+      return [p.id, { count: pending.length, total: Math.round(pending.reduce((a, r) => a + Number(r.amount) * 100, 0)) / 100 }]
+    }),
+  )
   res.json({
     batches: db
-      .prepare('SELECT id, msg_id, collection_date, tx_count, total, status, created_at, confirmed_at FROM sepa_batches ORDER BY created_at DESC')
+      .prepare(
+        'SELECT id, billing_profile_id, msg_id, collection_date, tx_count, total, status, created_at, confirmed_at FROM sepa_batches ORDER BY created_at DESC',
+      )
       .all(),
-    collectible: { count: pending.length, total: Math.round(pending.reduce((a, r) => a + Number(r.amount) * 100, 0)) / 100 },
+    collectible,
   })
 })
 
@@ -3322,11 +3397,14 @@ app.post('/api/sepa/batches', requireAuth, requireRole('manager', 'owner'), (req
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < tomorrow || [0, 6].includes(new Date(`${date}T12:00:00Z`).getUTCDay())) {
     return res.status(400).json({ error: 'collection_date must be a weekday from tomorrow on (YYYY-MM-DD)' })
   }
-  const s = getAllAcademySettings()
-  if (!isValidCreditorId(s.sepa_creditor_id || '')) return res.status(400).json({ error: 'Set a valid Incassant-ID first' })
-  if (!isValidIban(s.iban || '')) return res.status(400).json({ error: 'Set a valid academy IBAN first' })
+  if (req.body?.billing_profile_id !== undefined && !isBillingProfileId(req.body.billing_profile_id)) {
+    return res.status(400).json({ error: 'Invalid billing_profile_id' })
+  }
+  const profile = getBillingProfile(req.body?.billing_profile_id)
+  if (!isValidCreditorId(profile.sepa_creditor_id)) return res.status(400).json({ error: `Set a valid Incassant-ID for ${profile.label} first` })
+  if (!isValidIban(profile.iban)) return res.status(400).json({ error: `Set a valid IBAN for ${profile.label} first` })
 
-  const rows = collectibleInvoices()
+  const rows = collectibleInvoices(profile.id)
   const usable = rows.filter((r) => isValidIban(r.iban))
   if (usable.length === 0) return res.status(400).json({ error: 'No open invoices with an active mandate' })
 
@@ -3337,15 +3415,15 @@ app.post('/api/sepa/batches', requireAuth, requireRole('manager', 'owner'), (req
     msgId,
     createdAt: now,
     collectionDate: date,
-    creditorName: s.company_name || 'CIC Tennis Academy',
-    creditorIban: s.iban,
-    creditorId: s.sepa_creditor_id,
+    creditorName: profile.company_name || 'CIC Tennis Academy',
+    creditorIban: profile.iban,
+    creditorId: profile.sepa_creditor_id,
     transactions: usable.map((r) => ({
       endToEndId: r.invoice_number,
       amount: Number(r.amount),
       mandateId: mandateReference(r.mandate_id),
       mandateSignedOn: r.mandate_signed_at.slice(0, 10),
-      sequence: r.first_collected_at ? 'RCUR' : 'FRST',
+      sequence: r.mandate_type === 'one_off' ? 'OOFF' : r.first_collected_at ? 'RCUR' : 'FRST',
       debtorName: r.account_holder,
       debtorIban: r.iban,
       remittance: `Factuur ${r.invoice_number} ${r.description}`,
@@ -3353,15 +3431,15 @@ app.post('/api/sepa/batches', requireAuth, requireRole('manager', 'owner'), (req
   })
   const total = Math.round(usable.reduce((a, r) => a + Number(r.amount) * 100, 0)) / 100
   db.transaction(() => {
-    db.prepare('INSERT INTO sepa_batches (id, msg_id, collection_date, tx_count, total, xml) VALUES (?, ?, ?, ?, ?, ?)').run(
-      id, msgId, date, usable.length, total, xml,
-    )
-    const lock = db.prepare('UPDATE invoices SET sepa_batch_id = ? WHERE id = ?')
-    for (const r of usable) lock.run(id, r.id)
+    db.prepare(
+      'INSERT INTO sepa_batches (id, billing_profile_id, msg_id, collection_date, tx_count, total, xml) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run(id, profile.id, msgId, date, usable.length, total, xml)
+    const lock = db.prepare('UPDATE invoices SET sepa_batch_id = ?, sepa_mandate_id = ? WHERE id = ?')
+    for (const r of usable) lock.run(id, r.mandate_id, r.id)
     recordAudit(req.user, 'sepa_batch_created', 'sepa_batch', id, `${usable.length} incasso's, €${total.toFixed(2)} op ${date}`)
   })()
   res.status(201).json({
-    ...(db.prepare('SELECT id, msg_id, collection_date, tx_count, total, status, created_at FROM sepa_batches WHERE id = ?').get(id) as object),
+    ...(db.prepare('SELECT id, billing_profile_id, msg_id, collection_date, tx_count, total, status, created_at FROM sepa_batches WHERE id = ?').get(id) as object),
     skipped_invalid_iban: rows.length - usable.length,
   })
 })
@@ -3381,17 +3459,17 @@ app.post('/api/sepa/batches/:id/confirm', requireAuth, requireRole('manager', 'o
   const b = db.prepare('SELECT * FROM sepa_batches WHERE id = ?').get(String(req.params.id)) as any
   if (!b) return res.status(404).json({ error: 'Batch not found' })
   if (b.status !== 'created') return res.status(400).json({ error: `Batch is already ${b.status}` })
-  const invoices = db.prepare('SELECT id, user_id FROM invoices WHERE sepa_batch_id = ?').all(b.id) as { id: string; user_id: string }[]
+  const invoices = db.prepare('SELECT id, sepa_mandate_id FROM invoices WHERE sepa_batch_id = ?').all(b.id) as { id: string; sepa_mandate_id: string }[]
   let reconciled = 0
   for (const inv of invoices) {
     if (reconcilePaidInvoice(inv.id, 'sepa', b.msg_id, req.user).reconciled) reconciled++
   }
   db.transaction(() => {
     const first = db.prepare(
-      "UPDATE sepa_mandates SET first_collected_at = ? WHERE user_id = ? AND status = 'active' AND first_collected_at IS NULL",
+      "UPDATE sepa_mandates SET first_collected_at = ? WHERE id = ? AND mandate_type = 'recurring' AND first_collected_at IS NULL",
     )
     const now = new Date().toISOString()
-    for (const inv of invoices) first.run(now, inv.user_id)
+    for (const inv of invoices) first.run(now, inv.sepa_mandate_id)
     db.prepare("UPDATE sepa_batches SET status = 'confirmed', confirmed_at = ? WHERE id = ?").run(now, b.id)
     recordAudit(req.user, 'sepa_batch_confirmed', 'sepa_batch', b.id, `${reconciled} facturen betaald`)
   })()
@@ -3404,7 +3482,7 @@ app.delete('/api/sepa/batches/:id', requireAuth, requireRole('manager', 'owner')
   if (!b) return res.status(404).json({ error: 'Batch not found' })
   if (b.status !== 'created') return res.status(400).json({ error: 'A confirmed batch cannot be deleted' })
   db.transaction(() => {
-    db.prepare('UPDATE invoices SET sepa_batch_id = NULL WHERE sepa_batch_id = ?').run(b.id)
+    db.prepare('UPDATE invoices SET sepa_batch_id = NULL, sepa_mandate_id = NULL WHERE sepa_batch_id = ?').run(b.id)
     db.prepare('DELETE FROM sepa_batches WHERE id = ?').run(b.id)
     recordAudit(req.user, 'sepa_batch_deleted', 'sepa_batch', b.id)
   })()
@@ -5866,10 +5944,9 @@ app.post('/api/court-rentals', requireAuth, (req, res) => {
 
   const created = db.transaction(() => {
     const now = new Date()
-    const vatAmount = Math.round(price * 0.21 * 100) / 100
+    const vatAmount = vatOnNet(price, getBillingProfile('lessons').vat_rate)
     const totalAmount = Math.round((price + vatAmount) * 100) / 100
-    const invCount = (db.prepare('SELECT COUNT(*) as c FROM invoices').get() as { c: number }).c
-    const invoiceNumber = `INV-${now.getFullYear()}-${String(invCount + 101).padStart(3, '0')}`
+    const invoiceNumber = nextInvoiceNumber('lessons')
     const invoiceId = crypto.randomUUID()
     const rentalId = crypto.randomUUID()
 
@@ -6513,18 +6590,6 @@ function maskSecret(val: string): string {
   return '••••••••'
 }
 
-function getPublicAcademyProfile() {
-  const s = getAllAcademySettings()
-  return {
-    company_name: s.company_name || 'CIC Tennis Academy',
-    company_address: s.company_address || '',
-    iban: s.iban || '',
-    kvk_number: s.kvk_number || '',
-    vat_number: s.vat_number || '',
-    invoice_footer: s.invoice_footer || '',
-  }
-}
-
 function buildAdminBillingSettingsPayload() {
   const s = getAllAcademySettings()
   const mollieKey = getActiveMollieKey()
@@ -6534,7 +6599,6 @@ function buildAdminBillingSettingsPayload() {
   const providerPref = PAYMENT_PROVIDER_PREFS.includes(s.payment_provider) ? s.payment_provider : 'auto'
 
   return {
-    ...getPublicAcademyProfile(),
     payment_provider: providerPref,
     email_from: s.email_from || process.env.EMAIL_FROM || 'CIC Tennis Portal <noreply@cic-tennis.nl>',
     mollie_configured: Boolean(mollieKey),
@@ -6543,7 +6607,6 @@ function buildAdminBillingSettingsPayload() {
     stripe_masked: maskSecret(stripeKey),
     resend_configured: Boolean(resendKey),
     resend_masked: maskSecret(resendKey),
-    sepa_creditor_id: s.sepa_creditor_id || '',
     tikkie_configured: Boolean(tikkieKey),
     tikkie_masked: maskSecret(tikkieKey),
     tikkie_app_token_configured: Boolean(s.tikkie_app_token || process.env.TIKKIE_APP_TOKEN),
@@ -6567,8 +6630,58 @@ async function ensureTikkieWebhook(): Promise<string | undefined> {
   }
 }
 
-app.get('/api/academy-profile', requireAuth, (_req, res) => {
-  res.json(getPublicAcademyProfile())
+// Company details per billing profile, for invoices and mandate forms.
+app.get('/api/billing-profiles', requireAuth, (_req, res) => {
+  res.json(listBillingProfiles().map(publicBillingProfile))
+})
+
+app.get('/api/admin/billing-profiles', requireAuth, requireRole('manager', 'owner'), (_req, res) => {
+  res.json(listBillingProfiles())
+})
+
+app.put('/api/admin/billing-profiles/:id', requireAuth, requireRole('manager', 'owner'), (req, res) => {
+  const id = String(req.params.id)
+  if (!isBillingProfileId(id)) return res.status(404).json({ error: 'Billing profile not found' })
+  const b = req.body || {}
+  const text = ['company_name', 'company_address', 'kvk_number', 'vat_number', 'invoice_footer'] as const
+  const upd: Record<string, string | number> = {}
+  for (const k of text) if (typeof b[k] === 'string') upd[k] = b[k].trim()
+  if (typeof b.iban === 'string') {
+    if (b.iban.trim() && !isValidIban(b.iban)) return res.status(400).json({ error: 'Invalid IBAN' })
+    upd.iban = normalizeIban(b.iban)
+  }
+  if (typeof b.sepa_creditor_id === 'string') {
+    if (b.sepa_creditor_id.trim() && !isValidCreditorId(b.sepa_creditor_id)) return res.status(400).json({ error: 'Invalid Incassant-ID' })
+    upd.sepa_creditor_id = normalizeIban(b.sepa_creditor_id)
+  }
+  if (b.vat_rate !== undefined) {
+    const r = Number(b.vat_rate)
+    if (!Number.isFinite(r) || r < 0 || r > 100) return res.status(400).json({ error: 'vat_rate must be 0-100' })
+    upd.vat_rate = r
+  }
+  if (b.payment_term_days !== undefined) {
+    const d = Number(b.payment_term_days)
+    if (!Number.isInteger(d) || d < 0 || d > 365) return res.status(400).json({ error: 'payment_term_days must be 0-365' })
+    upd.payment_term_days = d
+  }
+  if (typeof b.invoice_prefix === 'string') {
+    if (!/^[A-Za-z0-9-]{1,10}$/.test(b.invoice_prefix)) return res.status(400).json({ error: 'invoice_prefix: 1-10 letters, digits or -' })
+    upd.invoice_prefix = b.invoice_prefix
+  }
+  if (typeof b.online_payments === 'boolean') {
+    // Only one company can receive online payments: the gateways pay out to one account.
+    if (b.online_payments) db.prepare('UPDATE billing_profiles SET online_payments = 0 WHERE id != ?').run(id)
+    upd.online_payments = b.online_payments ? 1 : 0
+  }
+  const keys = Object.keys(upd)
+  if (keys.length) {
+    db.prepare(`UPDATE billing_profiles SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = datetime('now') WHERE id = ?`).run(
+      ...keys.map((k) => upd[k]),
+      id,
+    )
+    recordAudit(req.user, 'billing_profile_updated', 'billing_profile', id, keys.join(', '))
+  }
+  res.json(getBillingProfile(id))
 })
 
 app.get('/api/admin/billing-settings', requireAuth, requireRole('manager', 'owner'), (_req, res) => {
@@ -6577,20 +6690,7 @@ app.get('/api/admin/billing-settings', requireAuth, requireRole('manager', 'owne
 
 app.put('/api/admin/billing-settings', requireAuth, requireRole('manager', 'owner'), async (req, res) => {
   const body = req.body || {}
-  const textKeys = [
-    'company_name',
-    'company_address',
-    'iban',
-    'kvk_number',
-    'vat_number',
-    'invoice_footer',
-    'email_from',
-  ] as const
-  if (typeof body.sepa_creditor_id === 'string' && body.sepa_creditor_id.trim()) {
-    if (!isValidCreditorId(body.sepa_creditor_id)) return res.status(400).json({ error: 'Invalid Incassant-ID' })
-    body.sepa_creditor_id = normalizeIban(body.sepa_creditor_id)
-  }
-  if (typeof body.sepa_creditor_id === 'string') setAcademySetting('sepa_creditor_id', body.sepa_creditor_id)
+  const textKeys = ['email_from'] as const
   for (const key of textKeys) {
     if (typeof body[key] === 'string') {
       setAcademySetting(key, body[key])
@@ -6739,7 +6839,6 @@ function runAutomatedReminders(actor?: { id?: string; full_name?: string }) {
       )
     }
 
-    let invSeq = (db.prepare('SELECT COUNT(*) as c FROM invoices').get() as { c: number }).c
     for (const sub of renewableSubscriptions) {
       db.prepare('UPDATE user_packages SET auto_renewed = 1, active = 0 WHERE id = ?').run(sub.id)
       const newUpId = crypto.randomUUID()
@@ -6760,11 +6859,10 @@ function runAutomatedReminders(actor?: { id?: string; full_name?: string }) {
         nowIso,
       )
 
-      invSeq++
-      const invNumber = `INV-${new Date().getFullYear()}-${String(invSeq).padStart(3, '0')}`
+      const invNumber = nextInvoiceNumber('lessons')
       const amount = Number(sub.package_price) || 0
-      const vatAmount = Math.round((amount - amount / 1.21) * 100) / 100
-      const dueDate = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10)
+      const vatAmount = vatFromGross(amount, getBillingProfile('lessons').vat_rate)
+      const dueDate = dueDateFor('lessons')
       db.prepare(
         `INSERT INTO invoices (id, invoice_number, user_id, amount, vat_amount, description, status, due_date)
          VALUES (?, ?, ?, ?, ?, ?, 'sent', ?)`,
