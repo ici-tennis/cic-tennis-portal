@@ -627,6 +627,16 @@ export function initializeDatabase() {
   ensureColumn('user_packages', 'low_credit_notified', 'INTEGER NOT NULL DEFAULT 0')
   ensureColumn('user_packages', 'auto_renewed', 'INTEGER NOT NULL DEFAULT 0')
   ensureColumn('packages', 'no_membership', 'INTEGER NOT NULL DEFAULT 0')
+  // Lespakket-velden (cursusinformatie). Leeg = niet tonen.
+  ensureColumn('packages', 'age_group', 'TEXT') // 'youth' (t/m 17) | 'adult' (18+)
+  ensureColumn('packages', 'group_size', 'TEXT')
+  ensureColumn('packages', 'weeks', 'INTEGER')
+  ensureColumn('packages', 'location', 'TEXT')
+  ensureColumn('packages', 'court_type', 'TEXT') // 'indoor' | 'outdoor'
+  ensureColumn('packages', 'course_code', 'TEXT')
+  ensureColumn('packages', 'lesson_time', 'TEXT')
+  ensureColumn('packages', 'private_lesson', 'INTEGER NOT NULL DEFAULT 0')
+  ensureColumn('packages', 'duo_lesson', 'INTEGER NOT NULL DEFAULT 0')
   ensureColumn('invoices', 'sepa_batch_id', 'TEXT')
   // Set when a mandate's first collection is confirmed: later ones are RCUR instead of FRST.
   ensureColumn('sepa_mandates', 'first_collected_at', 'TEXT')

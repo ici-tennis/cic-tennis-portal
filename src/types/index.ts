@@ -63,6 +63,15 @@ export interface Package {
   vip_tier_upgrade?: VIPTier;
   active: boolean;
   no_membership?: boolean;
+  age_group?: 'youth' | 'adult' | null;
+  group_size?: string | null;
+  weeks?: number | null;
+  location?: string | null;
+  court_type?: 'indoor' | 'outdoor' | null;
+  course_code?: string | null;
+  lesson_time?: string | null;
+  private_lesson?: boolean;
+  duo_lesson?: boolean;
   created_at: string;
 }
 

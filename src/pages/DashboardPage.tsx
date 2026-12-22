@@ -324,8 +324,14 @@ export default function DashboardPage() {
                   <h3 className="font-semibold mb-2">{pkg.name}</h3>
                   <p className="text-2xl font-bold text-primary-600 mb-3">{formatCurrency(pkg.price)}</p>
                   <div className="space-y-1.5 text-sm text-[var(--color-text-secondary)] mb-4">
-                    <p className="flex items-center gap-2"><BookOpen className="w-4 h-4" />{pkg.lessons} lessen</p>
-                    <p className="flex items-center gap-2"><Clock className="w-4 h-4" />{pkg.lesson_duration} min per les</p>
+                    {pkg.weeks ? (
+                      <p className="flex items-center gap-2"><BookOpen className="w-4 h-4" />{pkg.weeks} weken</p>
+                    ) : pkg.lessons > 0 ? (
+                      <p className="flex items-center gap-2"><BookOpen className="w-4 h-4" />{pkg.lessons} lessen</p>
+                    ) : null}
+                    {pkg.lesson_duration > 0 && (
+                      <p className="flex items-center gap-2"><Clock className="w-4 h-4" />{String(Math.round((pkg.lesson_duration / 60) * 100) / 100).replace('.', ',')} uur per les</p>
+                    )}
                   </div>
                   <Button size="sm" className="w-full" onClick={() => navigate('/courses')}>
                     {t('dashboard.buyNow')} <ArrowRight className="w-4 h-4" />

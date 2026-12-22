@@ -485,7 +485,9 @@ app.get('/api/public/packages', (req, res) => {
   const rows = db
     .prepare(
       `SELECT p.id, p.name, p.description, p.price, p.lessons, p.validity_days, p.lesson_duration,
-              p.package_type, p.club_id, c.name AS club_name, p.no_membership
+              p.package_type, p.club_id, c.name AS club_name, p.no_membership,
+              p.age_group, p.group_size, p.weeks, p.location, p.court_type, p.course_code,
+              p.lesson_time, p.available_days, p.private_lesson, p.duo_lesson
        FROM packages p LEFT JOIN clubs c ON c.id = p.club_id
        WHERE p.active = 1 AND p.vip_tier_required IS NULL
          AND (? IS NULL OR p.club_id = ?) AND (? IS NULL OR p.package_type = ?)
@@ -493,7 +495,21 @@ app.get('/api/public/packages', (req, res) => {
     )
     .all(clubId, clubId, type, type) as any[]
   res.setHeader('Cache-Control', 'public, max-age=60')
-  res.json(rows.map((p) => ({ ...p, no_membership: Boolean(p.no_membership) })))
+  res.json(
+    rows.map((p) => ({
+      ...p,
+      no_membership: Boolean(p.no_membership),
+      private_lesson: Boolean(p.private_lesson),
+      duo_lesson: Boolean(p.duo_lesson),
+      available_days: (() => {
+        try {
+          return JSON.parse(p.available_days || '[]')
+        } catch {
+          return []
+        }
+      })(),
+    })),
+  )
 })
 
 app.get('/api/public/events', (req, res) => {
@@ -1295,24 +1311,37 @@ app.get('/api/packages', requireAuth, (_req, res) => {
       ...p,
       active: Boolean(p.active),
       no_membership: Boolean(p.no_membership),
+      private_lesson: Boolean(p.private_lesson),
+      duo_lesson: Boolean(p.duo_lesson),
     })),
   )
 })
+
+function packageOut(row: any) {
+  return {
+    ...parseJsonCols(row, 'available_days', 'available_times'),
+    active: Boolean(row.active),
+    no_membership: Boolean(row.no_membership),
+    private_lesson: Boolean(row.private_lesson),
+    duo_lesson: Boolean(row.duo_lesson),
+  }
+}
 
 app.post('/api/packages', requireAuth, requireRole('manager', 'owner'), (req, res) => {
   const p = req.body
   const id = p.id || crypto.randomUUID()
   db.prepare(
-    `INSERT INTO packages (id, name, description, price, lessons, validity_days, lesson_duration, available_days, available_times, package_type, club_id, vip_tier_required, vip_tier_upgrade, active, no_membership)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO packages (id, name, description, price, lessons, validity_days, lesson_duration, available_days, available_times, package_type, club_id, vip_tier_required, vip_tier_upgrade, active, no_membership,
+       age_group, group_size, weeks, location, court_type, course_code, lesson_time, private_lesson, duo_lesson)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     p.name,
     p.description || '',
     Number(p.price) || 0,
     Number(p.lessons) || 0,
-    Number(p.validity_days) || 0,
-    Number(p.lesson_duration) || 60,
+    Number(p.validity_days) || 365,
+    p.lesson_duration === undefined || p.lesson_duration === null ? 60 : Number(p.lesson_duration) || 0,
     JSON.stringify(p.available_days || []),
     JSON.stringify(p.available_times || []),
     p.package_type || 'one_time',
@@ -1321,9 +1350,18 @@ app.post('/api/packages', requireAuth, requireRole('manager', 'owner'), (req, re
     p.vip_tier_upgrade || null,
     p.active === false || p.active === 0 ? 0 : 1,
     p.no_membership ? 1 : 0,
+    p.age_group || null,
+    p.group_size || null,
+    Number(p.weeks) || null,
+    p.location || null,
+    p.court_type || null,
+    p.course_code || null,
+    p.lesson_time || null,
+    p.private_lesson ? 1 : 0,
+    p.duo_lesson ? 1 : 0,
   )
   const created = db.prepare('SELECT * FROM packages WHERE id = ?').get(id) as any
-  res.status(201).json({ ...parseJsonCols(created, 'available_days', 'available_times'), active: Boolean(created.active), no_membership: Boolean(created.no_membership) })
+  res.status(201).json(packageOut(created))
 })
 
 app.put('/api/packages/:id', requireAuth, requireRole('manager', 'owner'), (req, res) => {
@@ -1344,15 +1382,24 @@ app.put('/api/packages/:id', requireAuth, requireRole('manager', 'owner'), (req,
       'vip_tier_upgrade',
       'active',
       'no_membership',
+      'age_group',
+      'group_size',
+      'weeks',
+      'location',
+      'court_type',
+      'course_code',
+      'lesson_time',
+      'private_lesson',
+      'duo_lesson',
     ],
-    ['active', 'no_membership'],
+    ['active', 'no_membership', 'private_lesson', 'duo_lesson'],
     ['available_days', 'available_times'],
   )
   if (!upd) return res.status(400).json({ error: 'No valid fields to update' })
   db.prepare(`UPDATE packages SET ${upd.sets} WHERE id = ?`).run(...upd.values, req.params.id)
   const updated = db.prepare('SELECT * FROM packages WHERE id = ?').get(req.params.id) as any
   if (!updated) return res.status(404).json({ error: 'Package not found' })
-  res.json({ ...parseJsonCols(updated, 'available_days', 'available_times'), active: Boolean(updated.active), no_membership: Boolean(updated.no_membership) })
+  res.json(packageOut(updated))
 })
 
 app.delete('/api/packages/:id', requireAuth, requireRole('manager', 'owner'), (req, res) => {
