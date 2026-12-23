@@ -123,9 +123,25 @@ migratePlaintextPasswords()
 
 const VIP_RANK: Record<string, number> = {
   standard: 0,
-  bronze: 1,
-  silver: 2,
-  gold: 3,
+  priority: 1,
+  gold: 2,
+  platinum: 3,
+}
+
+const MAERO_TIERS = ['priority', 'gold', 'platinum'] as const
+
+/** Een goedgekeurde Maéro-aanmelding die nog op een account wacht, toepassen op dit account. */
+function applyApprovedMembership(userId: string, email: string) {
+  const app = db
+    .prepare(
+      `SELECT id, tier FROM membership_applications
+       WHERE status = 'approved' AND user_id IS NULL AND LOWER(email) = LOWER(?)
+       ORDER BY datetime(decided_at) DESC LIMIT 1`,
+    )
+    .get(email) as { id: string; tier: string } | undefined
+  if (!app) return
+  db.prepare('UPDATE users SET vip_tier = ? WHERE id = ?').run(app.tier, userId)
+  db.prepare('UPDATE membership_applications SET user_id = ? WHERE id = ?').run(userId, app.id)
 }
 
 function parseJsonCols<T extends Record<string, unknown>>(row: T, ...cols: string[]): T {
@@ -602,6 +618,83 @@ app.post('/api/public/enquiries', authRateLimit, (req, res) => {
   res.status(201).json({ ok: true, id })
 })
 
+// ─── MAÉRO-LIDMAATSCHAP (aanmelding via join.html op de Maéro-site) ─────────
+
+app.post('/api/public/memberships', authRateLimit, (req, res) => {
+  const str = (v: unknown, max = 500) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+  const fullName = str(req.body?.full_name, 120).replace(/\s+/g, ' ')
+  const email = str(req.body?.email, 200).toLowerCase()
+  const tier = str(req.body?.tier, 20).toLowerCase()
+  const lang = str(req.body?.lang, 5) === 'nl' ? 'nl' : 'en'
+  if (!fullName || !email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    return res.status(400).json({ error: 'Naam en geldig e-mailadres zijn verplicht' })
+  }
+  if (!(MAERO_TIERS as readonly string[]).includes(tier)) {
+    return res.status(400).json({ error: 'Kies Priority, Gold of Platinum' })
+  }
+  const label = tier.charAt(0).toUpperCase() + tier.slice(1)
+  const id = crypto.randomUUID()
+  db.transaction(() => {
+    db.prepare(
+      'INSERT INTO membership_applications (id, full_name, email, tier, lang) VALUES (?, ?, ?, ?, ?)',
+    ).run(id, fullName, email, tier, lang)
+    const managers = db
+      .prepare("SELECT id FROM users WHERE role IN ('manager', 'owner') AND is_active = 1")
+      .all() as { id: string }[]
+    for (const m of managers) {
+      createNotification(m.id, 'Nieuwe Maéro-aanmelding', `${fullName} (${email}) — ${label}`, 'info', '/users')
+    }
+  })()
+  sendEmail({
+    to: email,
+    subject: lang === 'nl' ? 'Aanmelding Maéro ontvangen' : 'Maéro application received',
+    html:
+      lang === 'nl'
+        ? `<p>Beste ${escapeHtml(fullName)},</p><p>Bedankt voor je aanmelding voor Maéro ${escapeHtml(label)}. We nemen snel contact met je op.</p>`
+        : `<p>Dear ${escapeHtml(fullName)},</p><p>Thank you for applying for Maéro ${escapeHtml(label)}. We will be in touch shortly.</p>`,
+  }).catch(() => {})
+  res.status(201).json({ ok: true, id })
+})
+
+app.get('/api/memberships', requireAuth, requireRole('manager', 'owner'), (_req, res) => {
+  const rows = db
+    .prepare(
+      `SELECT m.*, u.full_name AS user_name, u.vip_tier AS user_vip_tier,
+              (SELECT id FROM users WHERE LOWER(email) = LOWER(m.email)) AS account_id
+       FROM membership_applications m LEFT JOIN users u ON u.id = m.user_id
+       ORDER BY CASE m.status WHEN 'pending' THEN 0 ELSE 1 END, datetime(m.created_at) DESC
+       LIMIT 200`,
+    )
+    .all()
+  res.json(rows)
+})
+
+app.post('/api/memberships/:id/:action', requireAuth, requireRole('manager', 'owner'), (req, res) => {
+  const { id, action } = req.params as { id: string; action: string }
+  if (action !== 'approve' && action !== 'reject') return res.status(400).json({ error: 'Onbekende actie' })
+  const app = db.prepare('SELECT * FROM membership_applications WHERE id = ?').get(id) as any
+  if (!app) return res.status(404).json({ error: 'Aanmelding niet gevonden' })
+  if (app.status !== 'pending') return res.status(409).json({ error: 'Deze aanmelding is al afgehandeld' })
+  let applied = false
+  db.transaction(() => {
+    db.prepare(
+      "UPDATE membership_applications SET status = ?, decided_by = ?, decided_at = datetime('now') WHERE id = ?",
+    ).run(action === 'approve' ? 'approved' : 'rejected', req.user!.id, id)
+    if (action === 'approve') {
+      const user = db.prepare('SELECT id FROM users WHERE LOWER(email) = LOWER(?)').get(app.email) as
+        | { id: string }
+        | undefined
+      if (user) {
+        applyApprovedMembership(user.id, app.email)
+        createNotification(user.id, 'Welkom bij Maéro', `Je lidmaatschap is actief: ${app.tier.charAt(0).toUpperCase() + app.tier.slice(1)}`, 'success', '/')
+        applied = true
+      }
+    }
+    recordAudit(req.user, `membership_${action}`, 'membership_application', id, `${app.email} → ${app.tier}`)
+  })()
+  res.json({ ok: true, applied })
+})
+
 app.get(
   '/api/trial-requests',
   requireAuth,
@@ -673,6 +766,7 @@ app.post(
         `INSERT INTO users (id, email, full_name, password_hash, phone, role, vip_tier, knltb_rating, cic_rating, is_active)
          VALUES (?, ?, ?, ?, ?, 'trainee', 'standard', ?, ?, 1)`,
       ).run(newUserId, trial.email, trial.full_name, pwHash, trial.phone || null, ratings.knltb, ratings.cic)
+      applyApprovedMembership(newUserId, trial.email)
 
       db.prepare('INSERT OR IGNORE INTO user_payment_methods (user_id, method) VALUES (?, ?)').run(
         newUserId,
@@ -837,6 +931,7 @@ app.post('/api/auth/signup', authRateLimit, (req, res) => {
       id,
       'sepa',
     )
+    applyApprovedMembership(id, email)
   })()
 
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as any
@@ -1103,6 +1198,7 @@ app.post('/api/users', requireAuth, requireRole('manager', 'owner'), (req, res) 
       userData.is_active === false || userData.is_active === 0 ? 0 : 1,
       userData.phone || null,
     )
+    if (!userData.vip_tier || userData.vip_tier === 'standard') applyApprovedMembership(id, email)
     if (Array.isArray(club_ids)) {
       const ins = db.prepare('INSERT OR IGNORE INTO user_club_assignments (user_id, club_id) VALUES (?, ?)')
       for (const cid of club_ids) ins.run(id, cid)

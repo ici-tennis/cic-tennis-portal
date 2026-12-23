@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
-import { isManager, formatCurrency } from '../lib/utils'
+import { isManager, formatCurrency, VIP_TIERS, vipLabel } from '../lib/utils'
 import { DaySelector } from '../components/DaySelector'
 import { Dialog, Button, Input, Select, Textarea, Badge } from '../components/ui'
 import { Plus, Edit2, Trash2, ShoppingCart, BookOpen, Clock, Calendar, Crown, Loader2, Tag, Users, MapPin, Home, Hash, CalendarDays, User } from 'lucide-react'
@@ -16,7 +16,7 @@ import {
 } from '../hooks/useApiData'
 import type { Package, VIPTier, PaymentMethod } from '../types'
 
-const TIER_RANK: Record<string, number> = { standard: 0, bronze: 1, silver: 2, gold: 3 }
+const TIER_RANK: Record<string, number> = { standard: 0, priority: 1, gold: 2, platinum: 3 }
 
 const EMPTY_FORM = {
   name: '',
@@ -107,7 +107,7 @@ export default function CoursesPage() {
         ...(codeToUse ? { promo_code: codeToUse } : {}),
       })
       toast.success(
-        `${pkg.name} ${t('courses.purchaseSuccess')} (${method === 'wero' ? 'Wero' : 'SEPA'}) — ${t('billing.invoiceNumber', 'Factuur')}: ${res.invoice.invoice_number}${res.upgradedVipTier ? ` • VIP: ${res.upgradedVipTier}` : ''}`,
+        `${pkg.name} ${t('courses.purchaseSuccess')} (${method === 'wero' ? 'Wero' : 'SEPA'}) — ${t('billing.invoiceNumber', 'Factuur')}: ${res.invoice.invoice_number}${res.upgradedVipTier ? ` • VIP: ${vipLabel(res.upgradedVipTier)}` : ''}`,
       )
     } catch (err: any) {
       toast.error(err.message || t('courses.paymentFailed', 'Betaling mislukt'))
@@ -196,7 +196,7 @@ export default function CoursesPage() {
                     </div>
                     {pkg.vip_tier_upgrade && (
                       <div className="bg-white/20 rounded-full px-2.5 py-1 text-xs font-medium flex items-center gap-1">
-                        <Crown className="w-3.5 h-3.5" /> {pkg.vip_tier_upgrade}
+                        <Crown className="w-3.5 h-3.5" /> {vipLabel(pkg.vip_tier_upgrade)}
                       </div>
                     )}
                   </div>
@@ -243,7 +243,7 @@ export default function CoursesPage() {
                     )}
                     {pkg.vip_tier_required && (
                       <div className="flex items-center gap-1 text-xs text-amber-600 mt-2">
-                        <Crown className="w-3.5 h-3.5" /> {t('courses.vipRequired')}: {pkg.vip_tier_required}
+                        <Crown className="w-3.5 h-3.5" /> {t('courses.vipRequired')}: {vipLabel(pkg.vip_tier_required)}
                       </div>
                     )}
                   </div>
@@ -371,8 +371,8 @@ export default function CoursesPage() {
             <Input label={`${t('courses.pricePerPerson')} (€)`} inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required />
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <Select label={t('courses.vipRequired')} value={form.vip_tier_required} onChange={(e) => setForm({ ...form, vip_tier_required: e.target.value })} options={[{ value: '', label: t('common.none') }, { value: 'bronze', label: 'Bronze' }, { value: 'silver', label: 'Silver' }, { value: 'gold', label: 'Gold' }]} />
-            <Select label={t('courses.vipUpgrade')} value={form.vip_tier_upgrade} onChange={(e) => setForm({ ...form, vip_tier_upgrade: e.target.value })} options={[{ value: '', label: t('common.none') }, { value: 'bronze', label: 'Bronze' }, { value: 'silver', label: 'Silver' }, { value: 'gold', label: 'Gold' }]} />
+            <Select label={t('courses.vipRequired')} value={form.vip_tier_required} onChange={(e) => setForm({ ...form, vip_tier_required: e.target.value })} options={[{ value: '', label: t('common.none') }, ...VIP_TIERS]} />
+            <Select label={t('courses.vipUpgrade')} value={form.vip_tier_upgrade} onChange={(e) => setForm({ ...form, vip_tier_upgrade: e.target.value })} options={[{ value: '', label: t('common.none') }, ...VIP_TIERS]} />
           </div>
           <label className="flex items-start gap-3 p-3 rounded-lg border border-[var(--color-border)] cursor-pointer">
             <input type="checkbox" className="mt-0.5 w-4 h-4 accent-primary-500" checked={form.no_membership} onChange={(e) => setForm({ ...form, no_membership: e.target.checked })} />

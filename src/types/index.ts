@@ -1,5 +1,5 @@
 export type UserRole = 'trainee' | 'coach' | 'manager' | 'owner' | 'beta_tester';
-export type VIPTier = 'standard' | 'bronze' | 'silver' | 'gold';
+export type VIPTier = 'standard' | 'priority' | 'gold' | 'platinum';
 export type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled';
 export type EventType = 'tournament' | 'masterclass' | 'clinic' | 'social';
 export type EventStatus = 'draft' | 'open' | 'restricted' | 'full' | 'in_progress' | 'completed' | 'cancelled';

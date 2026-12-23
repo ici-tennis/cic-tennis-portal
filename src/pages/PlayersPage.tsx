@@ -255,9 +255,9 @@ export default function PlayersPage() {
           onChange={(e) => setVipFilter(e.target.value)}
           options={[
             { value: 'all', label: t('common.all') },
+            { value: 'priority', label: 'Priority' },
             { value: 'gold', label: 'Gold' },
-            { value: 'silver', label: 'Silver' },
-            { value: 'bronze', label: 'Bronze' },
+            { value: 'platinum', label: 'Platinum' },
             { value: 'standard', label: 'Standard' },
           ]}
           className="w-40"
