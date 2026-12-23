@@ -49,24 +49,35 @@ export function isStaff(role: string): boolean {
   return ['coach', 'manager', 'owner'].includes(role)
 }
 
+/** Maéro-lidmaatschap: Priority (instap) → Gold → Platinum. */
+export const VIP_TIERS = [
+  { value: 'priority', label: 'Priority' },
+  { value: 'gold', label: 'Gold' },
+  { value: 'platinum', label: 'Platinum' },
+] as const
+
+export function vipLabel(tier?: string | null): string {
+  return VIP_TIERS.find((v) => v.value === tier)?.label ?? (tier || '')
+}
+
 export function isManager(role: string): boolean {
   return ['manager', 'owner'].includes(role)
 }
 
 export function getVipColor(tier: string): string {
   switch (tier) {
+    case 'platinum': return 'text-slate-500'
     case 'gold': return 'text-amber-500'
-    case 'silver': return 'text-slate-400'
-    case 'bronze': return 'text-orange-600'
+    case 'priority': return 'text-stone-600'
     default: return 'text-gray-400'
   }
 }
 
 export function getVipBgColor(tier: string): string {
   switch (tier) {
+    case 'platinum': return 'bg-slate-200 text-slate-800 dark:bg-slate-700/40 dark:text-slate-200'
     case 'gold': return 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400'
-    case 'silver': return 'bg-slate-100 text-slate-700 dark:bg-slate-800/30 dark:text-slate-300'
-    case 'bronze': return 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400'
+    case 'priority': return 'bg-stone-100 text-stone-700 dark:bg-stone-800/30 dark:text-stone-300'
     default: return 'bg-gray-100 text-gray-600 dark:bg-gray-800/30 dark:text-gray-400'
   }
 }

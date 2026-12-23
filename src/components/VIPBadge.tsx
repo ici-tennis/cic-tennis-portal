@@ -1,4 +1,4 @@
-import { cn, getVipBgColor } from '../lib/utils'
+import { cn, getVipBgColor, vipLabel } from '../lib/utils'
 import { Crown } from 'lucide-react'
 import type { VIPTier } from '../types'
 
@@ -17,9 +17,9 @@ export function VIPBadge({ tier, size = 'sm' }: VIPBadgeProps) {
   }
 
   return (
-    <span className={cn('inline-flex items-center gap-1 rounded-full font-semibold capitalize', sizeClasses[size], getVipBgColor(tier))}>
+    <span className={cn('inline-flex items-center gap-1 rounded-full font-semibold', sizeClasses[size], getVipBgColor(tier))}>
       <Crown className={cn(size === 'sm' ? 'w-3 h-3' : size === 'md' ? 'w-4 h-4' : 'w-5 h-5')} />
-      {tier}
+      {vipLabel(tier)}
     </span>
   )
 }

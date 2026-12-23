@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
 import { Button, Input, Select, Dialog, Badge } from '../components/ui'
 import { VIPBadge } from '../components/VIPBadge'
+import { MembershipApplications } from '../components/MembershipApplications'
 import { getInitials, formatDate } from '../lib/utils'
 import { Search, Edit2, Trash2, Key, UserPlus, Mail, Users } from 'lucide-react'
 import { useClubs, useFamily, useFamilyMutations, useUserMutations, useUsers } from '../hooks/useApiData'
@@ -18,9 +19,9 @@ const ROLE_OPTIONS = [
 
 const VIP_OPTIONS = [
   { value: 'standard', label: 'Standaard' },
-  { value: 'bronze', label: 'Bronze' },
-  { value: 'silver', label: 'Silver' },
+  { value: 'priority', label: 'Priority' },
   { value: 'gold', label: 'Gold' },
+  { value: 'platinum', label: 'Platinum' },
 ]
 
 function getRoleBadge(role: UserRole) {
@@ -191,6 +192,8 @@ export default function UserManagementPage() {
           <Button onClick={() => setShowInviteDialog(true)}><UserPlus className="w-4 h-4" /> {t('userManagement.inviteUser')}</Button>
         </div>
       </div>
+
+      <MembershipApplications />
 
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">

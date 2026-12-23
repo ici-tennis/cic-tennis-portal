@@ -427,6 +427,22 @@ export function initializeDatabase() {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    -- Aanmeldingen voor het Maéro-lidmaatschap (Priority / Gold / Platinum), via de website.
+    -- Een manager keurt goed; dan krijgt het account met dit e-mailadres het niveau
+    -- (of later, zodra er een account met dit e-mailadres wordt aangemaakt).
+    CREATE TABLE IF NOT EXISTS membership_applications (
+      id TEXT PRIMARY KEY,
+      full_name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      tier TEXT NOT NULL,
+      lang TEXT,
+      status TEXT NOT NULL DEFAULT 'pending',
+      user_id TEXT,
+      decided_by TEXT,
+      decided_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS drill_templates (
       id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
@@ -657,6 +673,7 @@ export function initializeDatabase() {
   }
   if (ensureColumn('clubs', 'sort_order', 'INTEGER NOT NULL DEFAULT 0')) seedClubOrder()
   addClubOnce('club-heb-durf', 'T.V. Heb Durf', 'Sportpark 9, 1121 MS Landsmeer', 'heb durf', 'anonymus')
+  renameVipTiersOnce()
 
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_bookings_date_coach ON bookings(date, coach_id);
@@ -706,6 +723,22 @@ function addClubOnce(flag: string, name: string, location: string, match: string
       db.prepare('INSERT INTO clubs (id, name, location, sort_order) VALUES (?, ?, ?, ?)').run(
         crypto.randomUUID(), name, location, Math.floor((prev + next.sort_order) / 2) || next.sort_order - 1,
       )
+    }
+    db.prepare("INSERT INTO academy_settings (key, value, updated_at) VALUES (?, '1', datetime('now'))").run(key)
+  })()
+}
+
+// VIP-niveaus heten Priority / Gold / Platinum (Maéro-lidmaatschap). Eenmalig de oude
+// waarden omzetten: gold → platinum eerst, dan silver → gold, bronze → priority.
+function renameVipTiersOnce() {
+  const key = 'migrate:vip-tiers-maero'
+  if (db.prepare('SELECT 1 FROM academy_settings WHERE key = ?').get(key)) return
+  const steps: [string, string][] = [['gold', 'platinum'], ['silver', 'gold'], ['bronze', 'priority']]
+  db.transaction(() => {
+    for (const [from, to] of steps) {
+      db.prepare('UPDATE users SET vip_tier = ? WHERE vip_tier = ?').run(to, from)
+      db.prepare('UPDATE packages SET vip_tier_required = ? WHERE vip_tier_required = ?').run(to, from)
+      db.prepare('UPDATE packages SET vip_tier_upgrade = ? WHERE vip_tier_upgrade = ?').run(to, from)
     }
     db.prepare("INSERT INTO academy_settings (key, value, updated_at) VALUES (?, '1', datetime('now'))").run(key)
   })()

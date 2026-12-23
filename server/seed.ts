@@ -424,7 +424,7 @@ export function seedDatabase() {
       const adminHash = hashPassword(process.env.ADMIN_PASSWORD)
       db.prepare(
         `INSERT INTO users (id, email, full_name, password_hash, role, vip_tier, is_active, created_at)
-         VALUES (?, ?, ?, ?, 'owner', 'gold', 1, datetime('now'))`,
+         VALUES (?, ?, ?, ?, 'owner', 'platinum', 1, datetime('now'))`,
       ).run(adminId, adminEmail, adminName, adminHash)
       console.log(`✅ Production owner bootstrapped: ${adminEmail}`)
     }
@@ -448,14 +448,14 @@ export function seedDatabase() {
   `)
 
   const users = [
-    ['1', 'manager@cic.nl', 'Jan de Manager', defaultHash, '+31 6 12345678', 'manager', 'gold', 8.5, 9.0, 1, '2025-01-01', '2026-03-15'],
-    ['2', 'coach@cic.nl', 'Pieter de Coach', defaultHash, '+31 6 87654321', 'coach', 'silver', 7.0, 8.0, 1, '2025-06-15', '2026-03-15'],
-    ['3', 'speler@cic.nl', 'Maria Speler', defaultHash, '+31 6 11112222', 'trainee', 'bronze', 5.0, 6.0, 1, '2025-09-01', '2026-03-14'],
-    ['4', 'owner@cic.nl', 'Karel Eigenaar', defaultHash, null, 'owner', 'gold', null, null, 1, '2025-01-01', '2026-03-15'],
-    ['5', 'jan@voorbeeld.nl', 'Jan Smit', defaultHash, null, 'trainee', 'gold', 6.0, 7.0, 1, '2025-09-01', '2026-03-15'],
+    ['1', 'manager@cic.nl', 'Jan de Manager', defaultHash, '+31 6 12345678', 'manager', 'platinum', 8.5, 9.0, 1, '2025-01-01', '2026-03-15'],
+    ['2', 'coach@cic.nl', 'Pieter de Coach', defaultHash, '+31 6 87654321', 'coach', 'gold', 7.0, 8.0, 1, '2025-06-15', '2026-03-15'],
+    ['3', 'speler@cic.nl', 'Maria Speler', defaultHash, '+31 6 11112222', 'trainee', 'priority', 5.0, 6.0, 1, '2025-09-01', '2026-03-14'],
+    ['4', 'owner@cic.nl', 'Karel Eigenaar', defaultHash, null, 'owner', 'platinum', null, null, 1, '2025-01-01', '2026-03-15'],
+    ['5', 'jan@voorbeeld.nl', 'Jan Smit', defaultHash, null, 'trainee', 'platinum', 6.0, 7.0, 1, '2025-09-01', '2026-03-15'],
     ['6', 'sarah@cic.nl', 'Sarah Tennisser', defaultHash, null, 'coach', 'standard', 7.5, 8.5, 1, '2025-07-01', null],
-    ['7', 'lisa@voorbeeld.nl', 'Lisa de Vries', defaultHash, null, 'trainee', 'silver', 4.5, 5.5, 1, '2025-11-01', '2026-03-14'],
-    ['8', 'tom@voorbeeld.nl', 'Tom Bakker', defaultHash, null, 'trainee', 'bronze', 3.0, 4.0, 0, '2025-12-15', null],
+    ['7', 'lisa@voorbeeld.nl', 'Lisa de Vries', defaultHash, null, 'trainee', 'gold', 4.5, 5.5, 1, '2025-11-01', '2026-03-14'],
+    ['8', 'tom@voorbeeld.nl', 'Tom Bakker', defaultHash, null, 'trainee', 'priority', 3.0, 4.0, 0, '2025-12-15', null],
     ['9', 'mark@cic.nl', 'Mark van Berg', defaultHash, null, 'coach', 'standard', 6.5, 7.5, 1, '2025-08-20', '2026-03-13'],
     ['10', 'emma@voorbeeld.nl', 'Emma Jansen', defaultHash, null, 'trainee', 'standard', 3.5, 4.5, 1, '2026-01-10', '2026-03-12'],
   ]
@@ -492,9 +492,9 @@ export function seedDatabase() {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
   `)
   insertPkg.run('1', 'Basis Pakket', '10 privélessen voor beginners. Ideaal om de basistechnieken te leren.', 250, 10, 90, 60, '["Ma","Wo","Vr"]', '["09:00-12:00"]', 'one_time', '1', null, null, '2025-01-01')
-  insertPkg.run('2', 'Plus Pakket', '20 privélessen voor gevorderde spelers met uitgebreide begeleiding.', 450, 20, 120, 60, '["Ma","Di","Wo","Do","Vr"]', '["09:00-17:00"]', 'one_time', '1', null, 'bronze', '2025-01-01')
-  insertPkg.run('3', 'Premium Pakket', '40 lessen met persoonlijk trainingsplan en wedstrijdvoorbereiding.', 800, 40, 180, 90, '["Ma","Di","Wo","Do","Vr","Za"]', '["08:00-20:00"]', 'one_time', '2', 'bronze', 'silver', '2025-01-01')
-  insertPkg.run('4', 'Maandelijks Onbeperkt', 'Onbeperkt lessen per maand. De ultieme keuze voor serieuze spelers.', 199, 99, 30, 60, '["Ma","Di","Wo","Do","Vr","Za","Zo"]', '["07:00-22:00"]', 'recurring', '1', 'silver', 'gold', '2025-01-01')
+  insertPkg.run('2', 'Plus Pakket', '20 privélessen voor gevorderde spelers met uitgebreide begeleiding.', 450, 20, 120, 60, '["Ma","Di","Wo","Do","Vr"]', '["09:00-17:00"]', 'one_time', '1', null, 'priority', '2025-01-01')
+  insertPkg.run('3', 'Premium Pakket', '40 lessen met persoonlijk trainingsplan en wedstrijdvoorbereiding.', 800, 40, 180, 90, '["Ma","Di","Wo","Do","Vr","Za"]', '["08:00-20:00"]', 'one_time', '2', 'priority', 'gold', '2025-01-01')
+  insertPkg.run('4', 'Maandelijks Onbeperkt', 'Onbeperkt lessen per maand. De ultieme keuze voor serieuze spelers.', 199, 99, 30, 60, '["Ma","Di","Wo","Do","Vr","Za","Zo"]', '["07:00-22:00"]', 'recurring', '1', 'gold', 'platinum', '2025-01-01')
 
   // ─── Bookings ──────────────────────────────────────────────────────────────
   const insertBooking = db.prepare(`

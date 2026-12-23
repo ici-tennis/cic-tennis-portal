@@ -1402,6 +1402,42 @@ export function useTrialMutations() {
   }
 }
 
+// ─── Maéro-lidmaatschap ──────────────────────────────────────────────────────
+
+export interface MembershipApplication {
+  id: string
+  full_name: string
+  email: string
+  tier: 'priority' | 'gold' | 'platinum'
+  lang?: string | null
+  status: 'pending' | 'approved' | 'rejected'
+  user_id?: string | null
+  account_id?: string | null
+  decided_at?: string | null
+  created_at: string
+}
+
+export function useMembershipApplications(enabled = true) {
+  const { session } = useAuth()
+  return useQuery({
+    queryKey: ['membership-applications'],
+    queryFn: () => api.get<MembershipApplication[]>('/memberships'),
+    enabled: session && enabled,
+  })
+}
+
+export function useMembershipMutations() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, action }: { id: string; action: 'approve' | 'reject' }) =>
+      api.post<{ ok: boolean; applied: boolean }>(`/memberships/${id}/${action}`, {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['membership-applications'] })
+      qc.invalidateQueries({ queryKey: QK.users })
+    },
+  })
+}
+
 // ─── Phase 11: Drill Library & Family Links ──────────────────────────────────
 
 export function useDrills(enabled = true) {
