@@ -86,12 +86,12 @@
       sentTitle: 'Bedankt', sent: 'We hebben je aanvraag ontvangen en nemen snel contact met je op.',
       invalid: 'Vul je naam en een geldig e-mailadres in.', failed: 'Versturen mislukt. Probeer het opnieuw.',
       trialLead: 'Laat je gegevens achter, dan plannen we samen je proefles in.',
-      soon: 'Lespakketten volgen binnenkort.',
+      soon: 'Lespakketten voor het zomerseizoen 2027 komen in januari online.',
       pickLead: 'Kies je vereniging om de lespakketten voor jeugd en volwassenen te zien.', back: 'Andere vereniging',
       openAsk: 'Nog geen lid van een vereniging?', openCta: 'Klik dan hier', openTitle: 'Zonder lidmaatschap',
       openLead: 'Lespakketten die je bij een van onze verenigingen kunt volgen zonder lid te zijn.',
       openSoon: 'Deze lespakketten volgen binnenkort.', back2: 'Terug naar verenigingen',
-      count: function (n) { return n ? n + (n === 1 ? ' lespakket' : ' lespakketten') : 'Binnenkort'; }
+      count: function (n) { return n ? n + (n === 1 ? ' lespakket' : ' lespakketten') : 'Lespakketten voor het zomerseizoen 2027 komen in januari online.'; }
     }
   };
   function lang() { return (document.documentElement.lang || 'en').slice(0, 2).toLowerCase() === 'nl' ? 'nl' : 'en'; }
