@@ -60,12 +60,12 @@
       sentTitle: 'Thank you', sent: 'We received your request and will contact you shortly.',
       invalid: 'Please enter your name and a valid email address.', failed: 'Sending failed. Please try again.',
       trialLead: 'Leave your details and we will plan your trial lesson with you.',
-      soon: 'Lesson packages coming soon.',
+      soon: 'Lesson packages for the 2027 summer season will be online in January.',
       pickLead: 'Choose your club to see its lesson packages for juniors and adults.', back: 'Other club',
       openAsk: 'Not a member of a club yet?', openCta: 'Click here', openTitle: 'Without membership',
       openLead: 'Lesson packages you can follow at one of our clubs without being a member.',
       openSoon: 'These lesson packages are coming soon.', back2: 'Back to clubs',
-      count: function (n) { return n ? n + (n === 1 ? ' lesson package' : ' lesson packages') : 'Coming soon'; }
+      count: function (n) { return n ? n + (n === 1 ? ' lesson package' : ' lesson packages') : 'Lesson packages for the 2027 summer season will be online in January.'; }
     },
     nl: {
       packages: 'Lespakketten', events: 'Experiences & events', trial: 'Boek een proefles',
